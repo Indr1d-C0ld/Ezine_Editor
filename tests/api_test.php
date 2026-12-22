@@ -203,7 +203,7 @@ sezione('Schema e migrazioni');
 $r = get('api/list_issues.php');
 verifica('il primo accesso crea il database e risponde con un archivio vuoto', $r['status'] === 200 && $r['json'] === [], $r['body']);
 $d = db();
-verifica('lo schema è alla versione attuale', (int) $d->querySingle('PRAGMA user_version') === 4);
+verifica('lo schema è alla versione attuale', (int) $d->querySingle('PRAGMA user_version') === 5);
 verifica('le uscite hanno la colonna delle etichette', (bool) $d->querySingle("SELECT 1 FROM pragma_table_info('issues') WHERE name = 'tags'"));
 // Un database della versione 3, con un'uscita già salvata, va aggiornato senza perdere nulla.
 $vecchio = tempnam(sys_get_temp_dir(), 'ezv3');
@@ -217,8 +217,8 @@ $esitoMigrazione = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshella
     'require ' . var_export("$APP/api/lib.php", true) . '; $d = new SQLite3(' . var_export($vecchio, true) . '); ezine_migra($d);'
     . 'echo $d->querySingle("PRAGMA user_version"), "|", $d->querySingle("SELECT title || tags FROM issues");') . ' 2>&1');
 unlink($vecchio);
-verifica('la migrazione dalla versione 3 aggiunge le etichette alle uscite esistenti', $esitoMigrazione === '4|Vecchia[]', (string) $esitoMigrazione);
-foreach (['issues', 'issue_revisions', 'settings', 'drafts', 'publications'] as $t) {
+verifica('la migrazione dalla versione 3 aggiunge le etichette alle uscite esistenti', $esitoMigrazione === '5|Vecchia[]', (string) $esitoMigrazione);
+foreach (['issues', 'issue_revisions', 'settings', 'drafts', 'publications', 'deposito'] as $t) {
     verifica("esiste la tabella $t", (bool) $d->querySingle("SELECT 1 FROM sqlite_master WHERE type='table' AND name='$t'"));
 }
 
@@ -229,6 +229,27 @@ verifica('id non numerico → 400', get('api/load_issue.php?id=abc')['status'] =
 verifica('id inesistente → 404', get('api/load_issue.php?id=999999')['status'] === 404);
 verifica('JSON non valido → 400', post_json('api/save_issue.php', '{non json')['status'] === 400);
 verifica('salvataggio senza contenuto → 400', post_json('api/save_issue.php', ['title' => 'x'])['status'] === 400);
+
+// ===================================================================
+sezione('Richieste da altri siti');
+// Basic Auth: il browser allega le credenziali anche alle richieste nate altrove.
+$corpo = json_encode(['title' => 'da fuori', 'content' => contenuto()]);
+$quante = fn() => count(get('api/list_issues.php')['json']);
+$prima = $quante();
+$host = parse_url($BASE, PHP_URL_HOST) . ':' . parse_url($BASE, PHP_URL_PORT);
+$da = fn(array $h, string $tipo = 'application/json') => http('POST', 'api/save_issue.php', $corpo, array_merge(["Content-Type: $tipo"], $h))['status'];
+verifica('un modulo HTML (text/plain) non passa per JSON → 415', $da([], 'text/plain') === 415);
+verifica('Origin di un altro sito → 403', $da(['Origin: https://sito-estraneo.example']) === 403);
+verifica('Origin nascosta ("null") → 403', $da(['Origin: null']) === 403);
+verifica('Sec-Fetch-Site: cross-site → 403', $da(['Sec-Fetch-Site: cross-site']) === 403);
+verifica('Sec-Fetch-Site: same-site (altro sottodominio) → 403', $da(['Sec-Fetch-Site: same-site']) === 403);
+verifica('nessuna di queste richieste ha creato uscite', $quante() === $prima);
+verifica('stesso sito → accettata', $da(["Origin: http://$host", 'Sec-Fetch-Site: same-origin']) === 200);
+verifica('anche il caricamento di file rifiuta gli altri siti',
+    http('POST', 'api/upload_image.php', '', ['Origin: https://sito-estraneo.example', 'Content-Type: multipart/form-data; boundary=x'])['status'] === 403);
+verifica('le letture restano libere (il browser non le mostra comunque all\'altro sito)',
+    http('GET', 'api/list_issues.php', null, ['Sec-Fetch-Site: cross-site'])['status'] === 200);
+post_json('api/delete_issue.php', ['id' => (int) db()->querySingle("SELECT max(id) FROM issues")]);
 
 // ===================================================================
 sezione('Uscite e statistiche');
@@ -380,6 +401,39 @@ $php = glob("$APP/uploads/*.php") ?: [];
 verifica('nessun file non-immagine è finito in uploads/', $php === []);
 
 // ===================================================================
+sezione('Articoli in attesa e modelli');
+$inAttesa = post_file('api/upload_image.php', 'image', 'attesa.jpg', 'image/jpeg', $jpg)['json']['url'];
+$r = post_json('api/deposito.php', ['tipo' => 'articolo', 'titolo' => "  Pezzo <b>pronto</b>\n", 'contenuto' => ['title' => 'Pezzo pronto', 'text' => 'tre parole qui', 'image' => $inAttesa]]);
+$idDep = $r['json']['id'] ?? 0;
+verifica('mette da parte un articolo', $r['status'] === 200 && $idDep > 0, $r['body']);
+$voci = get('api/deposito.php?tipo=articolo')['json'];
+verifica('lo ritrova col contenuto e un titolo pulito', count($voci) === 1 && $voci[0]['titolo'] === 'Pezzo pronto' && $voci[0]['contenuto']['text'] === 'tre parole qui', json_encode($voci));
+verifica('ne conta le parole (titolo e testo)', $voci[0]['parole'] === 5, (string) $voci[0]['parole']);
+post_json('api/deposito.php', ['tipo' => 'modello', 'titolo' => 'Otto pagine', 'contenuto' => contenuto()]);
+verifica('articoli e modelli restano separati', count(get('api/deposito.php?tipo=articolo')['json']) === 1 && count(get('api/deposito.php?tipo=modello')['json']) === 1);
+post_json('api/deposito.php', ['id' => $idDep, 'azione' => 'usato']);
+$voci = get('api/deposito.php?tipo=articolo')['json'];
+verifica('usarlo lo segna, senza toglierlo', count($voci) === 1 && $voci[0]['usato_il'] !== null);
+verifica('la ricerca nell\'archivio non lo considera', !array_filter(get('api/search_issues.php?q=' . urlencode('Pezzo pronto'))['json']));
+verifica('tipo sconosciuto → 400', post_json('api/deposito.php', ['tipo' => 'altro', 'contenuto' => []])['status'] === 400);
+verifica('azione sconosciuta → 400', post_json('api/deposito.php', ['id' => $idDep, 'azione' => 'boh'])['status'] === 400);
+verifica('voce inesistente → 404', post_json('api/deposito.php', ['id' => 99999, 'azione' => 'elimina'])['status'] === 404);
+
+// ===================================================================
+sezione('Libreria delle immagini');
+$lib = get('api/images.php')['json'];
+$perUrl = array_column($lib, null, 'url');
+verifica('elenca le immagini caricate con le misure', ($perUrl[$imgUsata]['width'] ?? 0) === 320 && ($perUrl[$imgUsata]['height'] ?? 0) === 200, json_encode($lib));
+verifica('distingue quelle in uso', $perUrl[$inAttesa]['in_use'] === true && $perUrl[$urlPng]['in_use'] === false);
+$idRet = salva('Retinata', contenuto(['colLeft' => [['text' => 't', 'image' => $urlPng, 'imageOriginal' => $imgUsata, 'imageBaked' => true]]]));
+$urls = array_column(get('api/images.php')['json'], 'url');
+verifica('propone l\'originale e non la versione retinata', in_array($imgUsata, $urls, true) && !in_array($urlPng, $urls, true));
+post_json('api/delete_issue.php', ['id' => $idRet]);
+$r = get('api/images.php?miniatura=' . basename($imgUsata));
+verifica('la miniatura è un JPEG', $r['status'] === 200 && (getimagesizefromstring($r['body'])[2] ?? 0) === IMAGETYPE_JPEG);
+verifica('miniatura con un percorso → 404', get('api/images.php?miniatura=' . urlencode('../ezine.db'))['status'] === 404);
+
+// ===================================================================
 sezione('Pulizia delle immagini');
 $idImg = salva('Con immagine', contenuto(['colLeft' => [['text' => 'testo', 'image' => $imgUsata]]]));
 foreach (glob("$APP/uploads/*.{png,jpg}", GLOB_BRACE) as $f) touch($f, time() - 7200);
@@ -393,6 +447,7 @@ verifica('eliminazione senza conferma → 400', post_json('api/cleanup_images.ph
 $r = post_json('api/cleanup_images.php', ['confirm' => true]);
 verifica('eliminazione confermata', $r['status'] === 200 && $r['json']['deleted'] >= 1);
 verifica('l\'immagine usata esiste ancora', is_file("$APP/$imgUsata"));
+verifica('anche quella di un articolo in attesa', is_file("$APP/$inAttesa"));
 verifica('l\'immagine orfana è stata eliminata', !is_file("$APP/$urlPng"));
 
 // ===================================================================
@@ -587,6 +642,7 @@ $z = zip_da($bk);
 $arch = json_decode((string) $z->getFromName('archive.json'), true);
 verifica('il backup contiene uscite, revisioni, impostazioni, bozza e pubblicazioni',
     ($arch['format'] ?? '') === 'ezine-backup' && $arch['issues'] && $arch['revisions'] && $arch['settings'] && $arch['draft'] && $arch['publications']);
+verifica('...e articoli in attesa e modelli', count($arch['deposito'] ?? []) === 2);
 verifica('il backup contiene le immagini caricate', $z->locateName('uploads/' . basename($imgUsata)) !== false);
 
 $r = post_file('api/restore_backup.php', 'backup', 'b.zip', 'application/zip', $bk);
@@ -596,9 +652,12 @@ $nRevPrima = count(get("api/revisions.php?issue_id=$id")['json']);
 post_json('api/issue_tags.php', ['id' => $id, 'tags' => ['Da ritrovare']]);
 $bk = get('api/backup.php')['body'];
 post_json('api/delete_issue.php', ['id' => $id]);
+post_json('api/deposito.php', ['id' => $idDep, 'azione' => 'elimina']);
 verifica('eliminando un\'uscita pubblicata si elimina la pubblicazione', (int) db()->querySingle("SELECT count(*) FROM publications WHERE issue_id = $id") === 0);
 $r = post_file('api/restore_backup.php', 'backup', 'b.zip', 'application/zip', $bk);
 verifica('dopo un\'eliminazione il ripristino recupera l\'uscita', $r['status'] === 200 && $r['json']['issues_imported'] === 1, $r['body']);
+verifica('recupera solo l\'articolo in attesa eliminato, senza doppiare il modello', ($r['json']['deposito_imported'] ?? 0) === 1
+    && count(get('api/deposito.php?tipo=articolo')['json']) === 1 && count(get('api/deposito.php?tipo=modello')['json']) === 1, $r['body']);
 verifica('...con la sua cronologia', ($r['json']['revisions_imported'] ?? 0) === $nRevPrima, "importate {$r['json']['revisions_imported']} su $nRevPrima");
 verifica('...e la sua pubblicazione', ($r['json']['publications_imported'] ?? 0) === 1);
 verifica('...e le sue etichette', (int) db()->querySingle("SELECT count(*) FROM issues WHERE tags = '[\"Da ritrovare\"]'") === 1);

@@ -4,228 +4,189 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Editor</title>
-  <link rel="stylesheet" href="assets/newspaper.css">
-  <style>
-    * { box-sizing: border-box; }
-    body { background: #2c2c2c; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 20px; }
-    .editor-container { display: flex; gap: 20px; align-items: flex-start; }
-    .controls {
-      flex: 0 0 380px; background: #f0ede8; padding: 1rem; border-radius: 12px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.3); max-height: calc(100vh - 40px); overflow-y: auto;
-      position: sticky; top: 20px;
-    }
-    .preview {
-      flex: 1; min-width: 0; background: #e6e3db; padding: 12px; border-radius: 12px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.4); max-height: calc(100vh - 40px);
-      /* barra verticale sempre presente: la larghezza disponibile non cambia
-         dopo il render, e la riduzione in scala resta esatta */
-      overflow-y: scroll; overflow-x: hidden;
-    }
-    #measureBox { position: absolute; left: -10000px; top: 0; visibility: hidden; width: 210mm; }
-    #previewScaler { margin: 0 auto; }
-    #newspaperPreview { width: 210mm; transform-origin: top left; }
-    h1.app-title { font-size: 1.2rem; margin: 0 0 0.5rem; color: #2c2c2c; }
-    details.panel { border-bottom: 1px solid #b9b2a5; padding: 0.6rem 0; }
-    details.panel > summary { cursor: pointer; font-weight: bold; color: #8b1f1f; font-size: 1rem; list-style: none; }
-    details.panel > summary::before { content: '▸ '; }
-    details.panel[open] > summary::before { content: '▾ '; }
-    details.panel > summary:focus-visible { outline: 2px solid #8b1f1f; outline-offset: 2px; }
-    label { font-weight: bold; display: block; margin-top: 8px; font-size: 0.85rem; }
-    input, textarea, select { width: 100%; padding: 6px; margin-top: 4px; font-family: monospace; font-size: 0.85rem; border: 1px solid #aaa; border-radius: 3px; background: #fff; }
-    input[type=color] { height: 34px; padding: 2px; }
-    input[type=checkbox] { width: auto; margin: 0; }
-    textarea { resize: vertical; }
-    button {
-      background: #8b1f1f; color: #fff; border: none; padding: 6px 12px; margin-top: 8px;
-      cursor: pointer; border-radius: 4px; margin-right: 6px; font-size: 0.85rem;
-    }
-    button:hover { filter: brightness(1.15); }
-    button:focus-visible { outline: 2px solid #2c2c2c; outline-offset: 2px; }
-    button:disabled { opacity: 0.5; cursor: wait; }
-    button.secondary { background: #555; }
-    .row { display: flex; gap: 8px; align-items: center; }
-    .row > * { flex: 1; }
-    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
-    .check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-weight: normal; font-size: 0.85rem; }
-    .status { background: #cfd8dc; padding: 5px 8px; font-size: 0.75rem; margin-bottom: 4px; border-radius: 3px; }
-    .status.warn, .warn { background: #fff1c9; border: 1px solid #d9b44a; padding: 6px 8px; font-size: 0.75rem; border-radius: 3px; margin-top: 6px; }
-    .status.edit { background: #e9e2cf; }
-    /* resta in vista mentre si scorre la colonna dei comandi */
-    .undo-bar { display: flex; gap: 4px; margin-bottom: 6px; position: sticky; top: 0; z-index: 3; background: #f0ede8; padding: 4px 0; }
-    .undo-bar button { flex: 1; margin: 0; }
-    .hint { font-size: 0.72rem; color: #555; margin-top: 4px; }
-    .md-bar { display: flex; gap: 4px; margin-top: 4px; }
-    .md-bar button { margin: 0; padding: 2px 9px; background: #6d6d6d; font-family: Georgia, serif; }
-    .thumb { display: flex; gap: 10px; align-items: center; margin-top: 6px; font-size: 0.75rem; color: #444; }
-    .thumb img { max-width: 110px; max-height: 80px; border: 1px solid #999; background: #fff; }
-    .pages-list .page-row { display: grid; grid-template-columns: auto 1fr 70px auto; gap: 6px; align-items: center; margin-top: 6px; font-size: 0.8rem; }
-    .pages-list .page-row input, .pages-list .page-row select { margin: 0; }
-    .pages-list .page-row button { margin: 0; padding: 4px 7px; }
-    .fit-list { font-size: 0.75rem; margin: 6px 0 0; padding-left: 1.1rem; }
-    .fit-list .ok { color: #1c6544; }
-    .fit-list .over { color: #a8261d; font-weight: bold; }
-    .fit-list .fit { color: #2c6a8c; }
-    .fit-list button { display: block; margin: 4px 0 6px; padding: 3px 8px; font-size: 0.75rem; font-weight: normal; }
-    [hidden] { display: none !important; }
-
-    /* comandi di modifica dentro l'anteprima (mai nell'export né in stampa) */
-    .newspaper.editing .ez-tools { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
-    .newspaper.editing .ez-btn {
-      font: 11px/1.2 'Segoe UI', sans-serif; padding: 3px 7px; margin: 0; border: none; border-radius: 3px;
-      background: #8b1f1f; color: #fff; cursor: pointer; text-transform: none; letter-spacing: 0;
-    }
-    .newspaper.editing p .ez-tools { display: inline-flex; margin-left: 4px; vertical-align: middle; }
-    .newspaper.editing .ez-ghost { outline: 2px dashed #8b1f1f; outline-offset: 3px; background: rgba(139,31,31,0.06); }
-    .newspaper.editing .ez-empty { color: #777; font-size: 0.75rem; }
-    .newspaper.editing article[draggable="true"] { cursor: grab; }
-    .newspaper.editing article.dragging { opacity: 0.35; }
-    .newspaper.editing .drop-before { box-shadow: 0 -3px 0 #8b1f1f; }
-    .newspaper.editing .ez-drop.drag-over { outline: 2px dashed #888; outline-offset: 2px; min-height: 40px; }
-    .newspaper.editing .page.ez-overflow { border-color: #a8261d; box-shadow: 0 0 0 3px rgba(168,38,29,0.35); }
-
-    @media (max-width: 900px) {
-      body { padding: 10px; }
-      .editor-container { flex-direction: column; }
-      .controls { flex: none; width: 100%; position: static; max-height: none; }
-      .preview { width: 100%; max-height: none; }
-    }
-    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-  </style>
+  <link rel="stylesheet" href="assets/newspaper.css?v=5">
+  <link rel="stylesheet" href="assets/ui.css?v=5">
+  <link rel="stylesheet" href="assets/editor.css?v=5">
 </head>
-<body>
-<div class="editor-container">
-  <div class="controls">
-    <h1 class="app-title" id="appTitle">Editor</h1>
-    <div class="status" id="draftStatus">Caricamento…</div>
-    <div class="status edit" id="editStatus" hidden></div>
-    <div class="undo-bar">
-      <button type="button" id="undoBtn" class="secondary" disabled>↶ Annulla</button>
-      <button type="button" id="redoBtn" class="secondary" disabled>↷ Ripeti</button>
+<body class="ui editor" data-view="write">
+
+<header class="bar">
+  <div class="bar-id">
+    <h1 id="appTitle">Editor</h1>
+    <div class="bar-sub" id="draftStatus" role="status">Caricamento…</div>
+  </div>
+  <div class="bar-acts">
+    <button type="button" id="undoBtn" class="icon-only" data-icon="undo" aria-label="Annulla" disabled></button>
+    <button type="button" id="redoBtn" class="icon-only" data-icon="redo" aria-label="Ripeti" disabled></button>
+    <span class="sep"></span>
+    <button type="button" id="newIssueBtn" data-icon="file" title="Inizia un nuovo numero" aria-label="Nuovo numero"><span class="lbl">Nuovo numero</span></button>
+    <button type="button" id="barPrintBtn" data-icon="print" title="Controlla e stampa (Ctrl+P)" aria-label="Stampa"><span class="lbl">Stampa</span></button>
+    <a class="btn" id="archiveBtn" href="archivio.php" data-icon="archive" title="Tutte le uscite" aria-label="Archivio"><span class="lbl">Archivio</span></a>
+    <button type="button" id="saveBtn" class="primary" data-icon="save" title="Salva nell'archivio (Ctrl+S)">Archivia</button>
+  </div>
+</header>
+
+<div class="view-switch" role="group" aria-label="Cosa mostrare">
+  <button type="button" data-view-btn="write" aria-pressed="true" data-icon="edit">Scrivi</button>
+  <button type="button" data-view-btn="preview" aria-pressed="false" data-icon="eye">Anteprima</button>
+</div>
+
+<main class="editor-container">
+  <section class="controls" aria-label="Comandi">
+    <div class="tabs" role="tablist" aria-label="Pannelli">
+      <button type="button" role="tab" id="tab-write" aria-controls="panel-write" aria-selected="true" data-icon="edit">Scrivi</button>
+      <button type="button" role="tab" id="tab-stash" aria-controls="panel-stash" aria-selected="false" data-icon="park">In attesa<b class="badge" id="stashCount" hidden></b></button>
+      <button type="button" role="tab" id="tab-pages" aria-controls="panel-pages" aria-selected="false" data-icon="pages">Pagine</button>
+      <button type="button" role="tab" id="tab-issue" aria-controls="panel-issue" aria-selected="false" data-icon="number">Numero</button>
+      <button type="button" role="tab" id="tab-print" aria-controls="panel-print" aria-selected="false" data-icon="print">Stampa<b class="badge warn" id="checkCount" hidden></b></button>
+      <button type="button" role="tab" id="tab-masthead" aria-controls="panel-masthead" aria-selected="false" data-icon="masthead">Testata</button>
     </div>
 
-    <details class="panel" open>
-      <summary>📅 Testata del numero</summary>
-      <div class="row-2">
-        <div><label for="anno">Anno</label><input id="anno"></div>
-        <div><label for="numero">Numero</label><input id="numero"></div>
-      </div>
-      <label for="data">Data</label><input id="data">
-      <label for="titleColor">Colore del nome</label><input type="color" id="titleColor">
-    </details>
-
-    <details class="panel" open>
-      <summary>➕ Contenuto</summary>
-      <label for="targetSection">Destinazione</label>
+    <!-- ===== Scrivi ===== -->
+    <div class="panel" role="tabpanel" id="panel-write" aria-labelledby="tab-write">
+      <div class="edit-banner" id="editStatus" hidden></div>
+      <label for="targetSection">Dove va</label>
       <select id="targetSection"></select>
 
       <div data-for="article">
-        <label for="newTitle">Titolo</label><input id="newTitle" placeholder="Titolo articolo">
+        <label for="newTitle">Titolo</label><input id="newTitle" placeholder="Titolo dell'articolo">
       </div>
 
-      <div id="fullwidthExtra" hidden>
-        <div class="row-2">
-          <div><label for="fwTitleSize">Dimensione titolo</label>
-            <select id="fwTitleSize">
-              <option value="2rem">2rem</option><option value="2.5rem">2.5rem</option><option value="3rem">3rem</option>
-              <option value="3.5rem">3.5rem</option><option value="4rem">4rem</option><option value="4.5rem">4.5rem</option>
-              <option value="5rem">5rem</option><option value="5.5rem">5.5rem</option><option value="6rem">6rem</option>
-            </select></div>
-          <div><label for="fwColumns">Colonne del testo</label>
-            <select id="fwColumns"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
-          <div><label for="fwTitleAlign">Allineamento titolo</label>
-            <select id="fwTitleAlign"><option value="left">Sinistra</option><option value="center">Centrato</option><option value="right">Destra</option></select></div>
-          <div><label for="fwTextAlign">Allineamento testo</label>
-            <select id="fwTextAlign"><option value="justify">Giustificato</option><option value="left">Sinistra</option></select></div>
+      <div id="fullwidthExtra" class="row-2" hidden>
+        <div><label for="fwTitleSize">Dimensione titolo</label>
+          <select id="fwTitleSize">
+            <option value="2rem">Piccolo</option><option value="2.5rem">Medio</option><option value="3rem">Grande</option>
+            <option value="3.5rem">Più grande</option><option value="4rem">Enorme</option><option value="4.5rem">Enorme +</option>
+            <option value="5rem">Gigante</option><option value="5.5rem">Gigante +</option><option value="6rem">Massimo</option>
+          </select></div>
+        <div><label for="fwColumns">Colonne del testo</label>
+          <select id="fwColumns"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
+        <div><label for="fwTitleAlign">Allineamento titolo</label>
+          <select id="fwTitleAlign"><option value="left">A sinistra</option><option value="center">Centrato</option><option value="right">A destra</option></select></div>
+        <div><label for="fwTextAlign">Allineamento testo</label>
+          <select id="fwTextAlign"><option value="justify">Giustificato</option><option value="left">A sinistra</option></select></div>
+      </div>
+
+      <div class="field-head"><label for="newText">Testo</label><span class="hint" id="wordCount"></span></div>
+      <div class="text-box">
+        <div class="md-bar" role="toolbar" aria-label="Formattazione">
+          <button type="button" data-md="bold" title="Grassetto" aria-label="Grassetto"><b>B</b></button>
+          <button type="button" data-md="italic" title="Corsivo" aria-label="Corsivo"><i>I</i></button>
+          <button type="button" data-md="link" title="Collegamento" aria-label="Collegamento" data-icon="link"></button>
+          <button type="button" data-md="para" title="Nuovo paragrafo" aria-label="Nuovo paragrafo">¶</button>
         </div>
+        <textarea id="newText" rows="9" placeholder="Scrivi qui. Una riga vuota comincia un nuovo paragrafo."></textarea>
       </div>
-
-      <label for="newText">Testo</label>
-      <div class="md-bar" role="toolbar" aria-label="Formattazione">
-        <button type="button" data-md="bold" title="Grassetto"><b>B</b></button>
-        <button type="button" data-md="italic" title="Corsivo"><i>I</i></button>
-        <button type="button" data-md="link" title="Link">🔗</button>
-        <button type="button" data-md="para" title="Nuovo paragrafo">¶</button>
-      </div>
-      <textarea id="newText" rows="5" placeholder="Contenuto…"></textarea>
-      <div class="hint">**grassetto** · *corsivo* · [testo](https://…) · riga vuota = nuovo paragrafo</div>
 
       <div data-for="article">
         <div class="row-2">
           <div><label for="kickerSelect">Occhiello</label>
             <select id="kickerSelect">
-              <option value="">— nessuno —</option>
+              <option value="">Nessuno</option>
               <option>🔍 ESCLUSIVO</option><option>🛸 CONTROLLO MENTALE</option><option>⚔️ GUERRA PSICHICA</option>
               <option>💻 TECNO-DENUNCIA</option><option>🌍 AMBIENTE IN PERICOLO</option><option>🏥 SALUTE PUBBLICA</option>
               <option>📢 DENUNCIA</option><option>✊ AZIONE DIRETTA</option><option>🎭 SATIRA</option>
               <option>🔎 MISTERO</option><option>📡 ONDE PIRATA</option><option>📻 SPETTRO RADIO</option>
             </select></div>
-          <div><label for="newKicker">o personalizzato</label><input id="newKicker" placeholder="🔥 FALSO ALLARME"></div>
+          <div><label for="newKicker">o scritto da te</label><input id="newKicker" placeholder="FALSO ALLARME"></div>
         </div>
         <label for="newByline">Firma</label><input id="newByline">
 
-        <label for="imageFile">Immagine</label>
-        <div class="row">
-          <input type="file" id="imageFile" accept="image/jpeg,image/png,image/webp,image/gif">
-          <button type="button" id="imageClear" class="secondary" style="flex:0 0 auto">Rimuovi</button>
-        </div>
-        <div class="thumb" id="imageThumbBox" hidden><img id="imageThumb" alt=""><span id="imageInfo"></span></div>
-        <div class="hint">Caricata dal computer: metadati e posizione GPS vengono rimossi.</div>
-        <label for="newImage">o indirizzo di un'immagine esterna</label>
-        <input id="newImage" placeholder="https://…">
-        <div class="warn" id="externalWarn" hidden>Immagine esterna: chi apre il giornale contatterà quel sito, che vedrà il suo indirizzo IP, e se il file viene rimosso sparisce anche dal tuo numero. Meglio scaricarla e caricarla qui.</div>
-
-        <label for="imageStyle">Stile immagine</label>
-        <select id="imageStyle"></select>
-        <div class="row-2">
-          <div><label for="imageFloat">Orizzontale</label>
-            <select id="imageFloat"><option value="none">Centrata</option><option value="left">A sinistra</option><option value="right">A destra</option></select></div>
-          <div><label for="imagePosition">Verticale</label>
-            <select id="imagePosition"><option value="top">In cima</option><option value="middle">In mezzo</option><option value="bottom">In fondo</option></select></div>
-        </div>
-        <label for="imageCaption">Didascalia</label><input id="imageCaption" placeholder="Foto: manifestazione">
+        <fieldset class="image-box" id="imageBox">
+          <legend>Immagine</legend>
+          <div class="thumb" id="imageThumbBox" hidden><img id="imageThumb" alt=""><span id="imageInfo"></span>
+            <button type="button" id="imageClear" class="icon-only" data-icon="delete" title="Togli l'immagine" aria-label="Togli l'immagine"></button></div>
+          <div class="btn-row">
+            <button type="button" id="imagePick" data-icon="upload">Carica</button>
+            <button type="button" id="imageLibrary" data-icon="image">Già caricate</button>
+            <input type="file" id="imageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+          </div>
+          <div class="hint">Puoi anche trascinarla o incollarla qui. I metadati e la posizione GPS vengono tolti.</div>
+          <details id="externalBox"><summary>Usa un indirizzo esterno</summary>
+            <input id="newImage" placeholder="https://…" aria-label="Indirizzo di un'immagine esterna">
+            <div class="note" id="externalWarn" hidden>Chi apre il giornale contatterà quel sito, che vedrà il suo indirizzo IP. Se il file viene rimosso, sparisce anche dal tuo numero. Meglio scaricarla e caricarla qui.</div>
+          </details>
+          <div id="imageOptions" hidden>
+            <label for="imageStyle">Stile</label>
+            <select id="imageStyle"></select>
+            <div class="row-2">
+              <div><label for="imageFloat">Orizzontale</label>
+                <select id="imageFloat"><option value="none">Centrata</option><option value="left">A sinistra</option><option value="right">A destra</option></select></div>
+              <div><label for="imagePosition">Verticale</label>
+                <select id="imagePosition"><option value="top">In cima</option><option value="middle">In mezzo</option><option value="bottom">In fondo</option></select></div>
+            </div>
+            <label for="imageCaption">Didascalia</label><input id="imageCaption" placeholder="Foto: manifestazione">
+          </div>
+        </fieldset>
       </div>
 
       <label class="check" id="coloredRow" hidden><input type="checkbox" id="coloredBg"> Sfondo colorato</label>
 
-      <div>
-        <button id="addContentBtn">➕ Aggiungi</button>
-        <button id="cancelEditBtn" class="secondary" hidden>Annulla</button>
+      <div class="form-foot">
+        <button type="button" id="addContentBtn" class="primary" title="Ctrl+Invio">Aggiungi</button>
+        <button type="button" id="cancelEditBtn" hidden>Annulla</button>
+        <button type="button" id="parkBtn" data-icon="park" title="Conserva l'articolo per un numero futuro">Metti da parte</button>
       </div>
-      <div class="hint">L'anteprima mostra il contenuto mentre scrivi, tratteggiato finché non lo aggiungi. Gli articoli si spostano anche trascinandoli.</div>
-    </details>
+    </div>
 
-    <details class="panel">
-      <summary>📄 Pagine</summary>
-      <div class="hint">La prima pagina ha la struttura classica. Le pagine interne sono a colonne, con il testo che scorre da una colonna all'altra.</div>
+    <!-- ===== In attesa ===== -->
+    <div class="panel" role="tabpanel" id="panel-stash" aria-labelledby="tab-stash" hidden>
+      <p class="hint">Articoli pronti per un numero futuro. Usarne uno non lo toglie da qui: viene solo segnato come usato.</p>
+      <div id="stashList" class="item-list"></div>
+    </div>
+
+    <!-- ===== Pagine ===== -->
+    <div class="panel" role="tabpanel" id="panel-pages" aria-labelledby="tab-pages" hidden>
+      <p class="hint">La prima pagina ha la struttura classica. Nelle pagine interne il testo scorre da una colonna all'altra.</p>
       <div class="pages-list" id="pagesList"></div>
-      <button id="addPageBtn">➕ Aggiungi pagina interna</button>
-    </details>
+      <button type="button" id="addPageBtn" data-icon="plus">Aggiungi pagina</button>
+    </div>
 
-    <details class="panel" open>
-      <summary>📚 Archivio</summary>
+    <!-- ===== Numero ===== -->
+    <div class="panel" role="tabpanel" id="panel-issue" aria-labelledby="tab-issue" hidden>
+      <div class="row-2">
+        <div><label for="anno">Anno</label><input id="anno"></div>
+        <div><label for="numero">Numero</label><input id="numero"></div>
+      </div>
+      <label for="data">Data</label><input id="data">
+      <label for="titleColor">Colore del numero</label><input type="color" id="titleColor">
+      <div class="hint">Vale per il nome, gli occhielli e le barre dei titoli.</div>
+
+      <h2>Archivio</h2>
       <div class="status" id="issueStatus"></div>
       <label for="issueTitle">Titolo dell'uscita</label>
       <input id="issueTitle" placeholder="Es. Numero 1 – Giugno 2026">
-      <button id="updateIssueBtn" hidden>🔄 Aggiorna uscita</button>
-      <button id="saveIssueBtn">💾 Salva come nuova uscita</button>
-      <button id="nextIssueBtn" class="secondary">📄 Nuovo numero da questo</button>
-      <button id="archiveBtn" class="secondary">📂 Apri archivio</button>
-    </details>
+      <div class="btn-row">
+        <button type="button" id="updateIssueBtn" class="primary" data-icon="save" hidden>Aggiorna uscita</button>
+        <button type="button" id="saveIssueBtn" data-icon="archive">Salva come nuova uscita</button>
+      </div>
 
-    <details class="panel">
-      <summary>🖨️ Stampa ed esportazione</summary>
+      <h2>Modelli</h2>
+      <p class="hint">Un modello conserva pagine, sezioni e testi di questo numero come base per quelli futuri. Lo ritrovi in “Nuovo numero”.</p>
+      <div id="templateList" class="item-list"></div>
+      <button type="button" id="saveTemplateBtn" data-icon="copy">Salva come modello</button>
+    </div>
+
+    <!-- ===== Stampa ===== -->
+    <div class="panel" role="tabpanel" id="panel-print" aria-labelledby="tab-print" hidden>
+      <h2>Controllo del numero</h2>
+      <ul class="fit-list" id="fitList"></ul>
+      <ul class="check-list" id="checkList"></ul>
       <label class="check"><input type="checkbox" id="autoFit"> Adatta ogni pagina all'A4 (riduce fino al 75%)</label>
       <label class="check"><input type="checkbox" id="bwMode"> Bianco e nero ad alto contrasto (fotocopia)</label>
-      <button id="printBtn">🖨️ Stampa A4</button>
-      <button id="bookletBtn">📖 Stampa a libretto A5</button>
-      <button id="exportBtn" class="secondary">💾 Esporta HTML</button>
+      <h2>Stampa ed esporta</h2>
+      <div class="btn-row">
+        <button type="button" id="printBtn" class="primary" data-icon="print">Stampa A4</button>
+        <button type="button" id="bookletBtn" data-icon="book">Libretto A5</button>
+        <button type="button" id="exportBtn" data-icon="download">Esporta HTML</button>
+      </div>
       <div class="hint" id="bookletInfo"></div>
-      <ul class="fit-list" id="fitList"></ul>
-    </details>
+      <div class="hint">Per un PDF scegli “Salva come PDF” nella finestra di stampa.</div>
+    </div>
 
-    <details class="panel">
-      <summary>⚙️ Impostazioni della testata</summary>
-      <div class="hint">Valgono per tutti i numeri. Ogni uscita archiviata conserva la testata con cui è stata salvata.</div>
+    <!-- ===== Testata ===== -->
+    <div class="panel" role="tabpanel" id="panel-masthead" aria-labelledby="tab-masthead" hidden>
+      <p class="hint">Vale per tutti i numeri. Ogni uscita archiviata conserva la testata con cui è stata salvata.</p>
       <div class="row-2">
         <div><label for="mhNameA">Nome, parte colorata</label><input id="mhNameA" data-mh="nameA"></div>
         <div><label for="mhNameB">Nome, seconda parte</label><input id="mhNameB" data-mh="nameB"></div>
@@ -234,7 +195,7 @@
       <label for="mhMotto">Motto</label><input id="mhMotto" data-mh="motto">
       <label for="mhSubhead">Sottotitolo</label><input id="mhSubhead" data-mh="subhead">
       <div class="row-2">
-        <div><label for="mhContact">Contatto</label><input id="mhContact" data-mh="contact" placeholder="lascia vuoto per nasconderlo"></div>
+        <div><label for="mhContact">Contatto</label><input id="mhContact" data-mh="contact" placeholder="vuoto = nascosto"></div>
         <div><label for="mhPrice">Prezzo</label><input id="mhPrice" data-mh="price"></div>
       </div>
       <label for="mhDisclaimer">Nota a piè di pagina</label>
@@ -243,8 +204,10 @@
       <label for="mhLogo">Logo</label>
       <div class="row">
         <input id="mhLogo" data-mh="logo" placeholder="percorso dell'immagine">
-        <input type="file" id="mhLogoFile" accept="image/png,image/jpeg,image/webp" style="flex:0 0 120px">
+        <button type="button" id="mhLogoPick" data-icon="upload">Carica</button>
+        <input type="file" id="mhLogoFile" accept="image/png,image/jpeg,image/webp" hidden>
       </div>
+      <h2>Titoli delle sezioni</h2>
       <div class="row-2">
         <div><label for="mhSecStraight">Riquadro</label><input id="mhSecStraight" data-mh-section="straight"></div>
         <div><label for="mhSecRoundup">Colonna 1</label><input id="mhSecRoundup" data-mh-section="roundup"></div>
@@ -252,1017 +215,19 @@
         <div><label for="mhSecFight">Colonna 3</label><input id="mhSecFight" data-mh-section="fight"></div>
       </div>
       <label for="mhExportName">Nome dei file esportati</label><input id="mhExportName" data-mh="exportName">
-      <div class="hint" id="settingsStatus"></div>
-    </details>
+      <div class="hint" id="settingsStatus" role="status"></div>
+    </div>
+  </section>
 
-    <details class="panel">
-      <summary>🗂️ Ripristino</summary>
-      <button id="resetAllBtn" class="secondary">⟳ Ricomincia dal contenuto di esempio</button>
-    </details>
-  </div>
-
-  <div class="preview" id="previewPane">
+  <section class="preview" id="previewPane" aria-label="Anteprima">
     <div id="previewScaler"><div id="newspaperPreview"></div></div>
-  </div>
-</div>
-
-<script src="assets/render.js"></script>
-<script src="assets/images.js"></script>
-<script src="assets/history.js"></script>
-<script>
-(() => {
-  'use strict';
-  const $ = id => document.getElementById(id);
-  const LOCAL_KEY = 'ezine.bozza';
-
-  const STATIC_TARGETS = [
-    ['fullWidth', 'Articolo full-width (sopra le colonne)'],
-    ['colLeft', 'Prima pagina – sinistra'],
-    ['colRight', 'Prima pagina – destra'],
-    ['straight', 'Riquadro in evidenza'],
-    ['roundup', 'Colonna 1 (nuova voce)'],
-    ['letters', 'Colonna 2 (nuova voce)'],
-    ['fight', 'Colonna 3 (nuova voce)'],
-    ['fakeAd', 'Consiglio'],
-    ['nextIssue', 'Anticipazione (piè di pagina)'],
-    ['rubric', 'Rubrica fissa (piè di pagina)']
-  ];
-  const TEXT_ONLY = ['straight', 'roundup', 'letters', 'fight', 'fakeAd', 'nextIssue', 'rubric'];
-  const DEFAULT_STRAIGHT = '<strong>Ignazio “Naz” Marra</strong> – La tua playlist non ti appartiene. Se ti ritrovi a canticchiare tormentoni prodotti in serie da algoritmi svedesi, potresti essere bersaglio di un attacco armonico indotto. Smettetela di ballare, ragazzi. Iniziate a dubitare.';
-
-  let content = null;          // il numero in lavorazione (fonte di verità)
-  let mh = Ezine.masthead();   // impostazioni della testata
-  let issue = { id: null, updatedAt: null };  // uscita d'archivio collegata
-  let dirty = false;           // modifiche non ancora archiviate
-  let editing = null;          // { loc, index } quando si modifica un elemento esistente
-  let formImage = { image: '', imageOriginal: '', imageBaked: false };
-
-  // ---------- utilità ----------
-
-  function todayIt() {
-    const s = new Date().toLocaleDateString('it-IT', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    return s.charAt(0).toUpperCase() + s.slice(1);
-  }
-  const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-  const timeIt = d => (d || new Date()).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-
-  async function api(path, opts = {}) {
-    const res = await fetch(path, opts);
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok) { const e = new Error(out.error || `Errore HTTP ${res.status}`); e.status = res.status; e.body = out; throw e; }
-    return out;
-  }
-  const postJson = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-
-  function exampleContent() {
-    return Ezine.normalize({
-      header: { anno: 'I', numero: '0', data: todayIt(), titleColor: '#8b1f1f' },
-      fullWidth: {
-        type: 'article', title: "SPECIALE: L'EDITOR ORA SUPPORTA ARTICOLI FULL-WIDTH",
-        text: "Questa è una dimostrazione di un articolo che occupa l'intera larghezza della pagina, ideale per notizie di prima pagina o editoriali. Puoi aggiungerlo, modificarlo o eliminarlo usando i pulsanti sottostanti.\n\nIl testo può essere suddiviso in più colonne, come nei veri giornali. Prova a selezionare 2 o 3 colonne dal pannello di controllo.",
-        kicker: '🔥 IN PRIMO PIANO', byline: 'Redazione', image: '', imageFloat: 'none', imagePosition: 'top',
-        imageCaption: '', imageStyle: 'normal', fwTitleSize: '3rem', fwTitleAlign: 'center', fwTextAlign: 'justify', fwColumns: '2'
-      },
-      colLeft: [
-        { type: 'article', title: "I tuoi dati nel WC dell'aeroporto?", text: 'Nuove prove suggeriscono che i bagni pubblici degli aeroporti internazionali siano dotati di aspiratori silenziosi per il campionamento del DNA. Un ex tecnico TSA ha rivelato l’esistenza del programma “Project Soggy Swab”.', kicker: '🔍 ESCLUSIVO', byline: 'Redazione', image: '', imageFloat: 'none', imagePosition: 'top', imageCaption: '', imageStyle: 'normal' },
-        { type: 'article', title: 'MORTE PER BALLOTTAGGIO', text: 'Un candidato sindaco a Bogotà è stato trascinato per 3 km dietro un carro dei rifiuti dopo aver promesso “trasparenza nei contratti dei rifiuti”.', kicker: '', byline: 'dalla nostra inviata', image: '', imageFloat: 'none', imagePosition: 'top', imageCaption: '', imageStyle: 'normal' }
-      ],
-      colRight: [
-        { type: 'article', title: 'Allarme: serie TV “di qualità” causano strabismo', text: 'I nostri Alpha-scanner hanno rilevato array di particelle subliminali nei segnali 4K di produzioni come Severance e The White Lotus.', kicker: '🛸 CONTROLLO MENTALE', byline: '', image: '', imageFloat: 'none', imagePosition: 'top', imageCaption: '', imageStyle: 'normal' },
-        { type: 'article', title: 'ALLARME MUCCHE PAZZE', text: 'L’Europa ci attacca con la malattia della mucca pazza? Un allevatore dell’Iowa accusa la Francia.', kicker: '', byline: '', image: '', imageFloat: 'none', imagePosition: 'top', imageCaption: '', imageStyle: 'normal' }
-      ],
-      straightFromTheMan: { text: DEFAULT_STRAIGHT },
-      roundup: [{ text: '**CLONAZIONE ALIENA** – Embrioni ibridi in Nebraska.' }, { text: '**GUERRA PSICHICA** – Bounty hunter psichici per giornalisti.' }],
-      letters: [{ text: '*“Ho scollegato l’antenna dopo il vostro articolo sul 5G”* – Lettore di Catanzaro' }],
-      fight: [{ text: 'Distribuisci questo foglio, stampalo e appendilo nei luoghi di ritrovo.' }],
-      fakeAd: { text: '⚠️ CONSIGLIO: guardate solo programmi con rating IMDb sotto 5.0', enabled: true, colored: false },
-      nextIssue: 'Le miniere di litio in Sardegna e il patto segreto con le EV car',
-      fixedRubric: '“Unravel the Mystery” – Il triangolo delle Bermuda',
-      pages: []
-    });
-  }
-
-  // ---------- luoghi del giornale ----------
-
-  const isArticleLoc = loc => ['fullWidth', 'colLeft', 'colRight'].includes(loc) || /^page:\d+$/.test(loc);
-  function listOf(d, loc) {
-    if (loc === 'colLeft' || loc === 'colRight' || ['roundup', 'letters', 'fight'].includes(loc)) return d[loc];
-    const m = /^page:(\d+)$/.exec(loc);
-    return m && d.pages[+m[1]] ? d.pages[+m[1]].articles : null;
-  }
-  function locLabel(loc) {
-    const s = STATIC_TARGETS.find(t => t[0] === loc);
-    if (s) return s[1];
-    const m = /^page:(\d+)$/.exec(loc);
-    return m ? `Pagina ${+m[1] + 2}` : loc;
-  }
-
-  // ---------- modulo ----------
-
-  function readForm() {
-    const loc = $('targetSection').value;
-    const kicker = $('newKicker').value || $('kickerSelect').value;
-    const text = $('newText').value;
-    const external = $('newImage').value.trim();
-    const img = external ? { image: external, imageOriginal: '', imageBaked: false } : formImage;
-    const item = {
-      type: 'article', title: $('newTitle').value, text, kicker, byline: $('newByline').value,
-      image: img.image, imageOriginal: img.imageOriginal, imageBaked: img.imageBaked,
-      imageFloat: $('imageFloat').value, imagePosition: $('imagePosition').value,
-      imageCaption: $('imageCaption').value, imageStyle: $('imageStyle').value
-    };
-    if (loc === 'fullWidth') Object.assign(item, {
-      fwTitleSize: $('fwTitleSize').value, fwTitleAlign: $('fwTitleAlign').value,
-      fwTextAlign: $('fwTextAlign').value, fwColumns: $('fwColumns').value
-    });
-    return { loc, item, text, colored: $('coloredBg').checked };
-  }
-
-  const formIsEmpty = f => !f.item.title && !f.text.trim() && !f.item.image;
-
-  // Applica il modulo a una copia del contenuto; restituisce dove è finito l'elemento.
-  function applyForm(d, f, edit) {
-    const { loc, item, text } = f;
-    if (edit && isArticleLoc(edit.loc) && isArticleLoc(loc) && edit.loc !== loc) {
-      // destinazione cambiata durante la modifica: l'articolo si sposta
-      if (edit.loc === 'fullWidth') d.fullWidth = null; else listOf(d, edit.loc).splice(edit.index, 1);
-      edit = null;
-    }
-    if (loc === 'fullWidth') { d.fullWidth = item; return { loc }; }
-    const list = listOf(d, loc);
-    if (list && isArticleLoc(loc)) {
-      if (edit) { list[edit.index] = item; return { loc, index: edit.index }; }
-      list.push(item); return { loc, index: list.length - 1 };
-    }
-    if (list) {
-      if (edit) { list[edit.index] = { text }; return { loc, index: edit.index }; }
-      list.push({ text }); return { loc, index: list.length - 1 };
-    }
-    if (loc === 'straight') d.straightFromTheMan.text = text;
-    else if (loc === 'fakeAd') d.fakeAd = { text, enabled: true, colored: f.colored };
-    else if (loc === 'nextIssue') d.nextIssue = text;
-    else if (loc === 'rubric') d.fixedRubric = text;
-    return { loc };
-  }
-
-  function clearForm() {
-    for (const id of ['newTitle', 'newText', 'newKicker', 'newByline', 'newImage', 'imageCaption']) $(id).value = '';
-    $('kickerSelect').value = '';
-    $('imageFloat').value = 'none';
-    $('imagePosition').value = 'top';
-    $('imageStyle').value = 'normal';
-    $('coloredBg').checked = false;
-    $('fwTitleSize').value = '3rem'; $('fwTitleAlign').value = 'center'; $('fwTextAlign').value = 'justify'; $('fwColumns').value = '2';
-    $('imageFile').value = '';
-    formImage = { image: '', imageOriginal: '', imageBaked: false };
-    showImageState();
-  }
-
-  function refreshFormVisibility() {
-    const loc = $('targetSection').value;
-    const article = isArticleLoc(loc);
-    document.querySelectorAll('[data-for="article"]').forEach(el => { el.hidden = !article; });
-    $('fullwidthExtra').hidden = loc !== 'fullWidth';
-    $('coloredRow').hidden = loc !== 'fakeAd';
-    $('addContentBtn').textContent = editing ? '✏️ Aggiorna' : '➕ Aggiungi';
-  }
-
-  function rebuildTargets() {
-    const sel = $('targetSection');
-    const prev = sel.value || 'colLeft';
-    sel.innerHTML = '';
-    for (const [v, t] of STATIC_TARGETS) sel.add(new Option(t, v));
-    content.pages.forEach((p, i) => sel.add(new Option(`Pagina ${i + 2}${p.title ? ' – ' + p.title.replace(/<[^>]*>/g, '') : ''}`, `page:${i}`)));
-    sel.value = [...sel.options].some(o => o.value === prev) ? prev : 'colLeft';
-  }
-
-  function loadForEdit(loc, index) {
-    clearForm();
-    let art = null;
-    if (loc === 'fullWidth') art = content.fullWidth;
-    else if (isArticleLoc(loc)) art = listOf(content, loc)[index];
-    else if (['roundup', 'letters', 'fight'].includes(loc)) art = { text: listOf(content, loc)[index].text };
-    else if (loc === 'straight') art = { text: content.straightFromTheMan.text };
-    else if (loc === 'fakeAd') { art = { text: content.fakeAd.text }; $('coloredBg').checked = !!content.fakeAd.colored; }
-    else if (loc === 'nextIssue') art = { text: content.nextIssue };
-    else if (loc === 'rubric') art = { text: content.fixedRubric };
-    if (!art) return;
-
-    $('targetSection').value = loc;
-    $('newTitle').value = art.title || '';
-    $('newText').value = art.text || '';
-    $('newByline').value = art.byline || '';
-    const known = [...$('kickerSelect').options].some(o => o.value && o.value === art.kicker);
-    if (known) $('kickerSelect').value = art.kicker; else $('newKicker').value = art.kicker || '';
-    if (art.image && art.imageOriginal) formImage = { image: art.image, imageOriginal: art.imageOriginal, imageBaked: !!art.imageBaked };
-    else if (art.image && /^uploads\//.test(art.image)) formImage = { image: art.image, imageOriginal: art.image, imageBaked: false };
-    else if (art.image) $('newImage').value = art.image;
-    $('imageFloat').value = art.imageFloat || 'none';
-    $('imagePosition').value = art.imagePosition || 'top';
-    $('imageCaption').value = art.imageCaption || '';
-    $('imageStyle').value = EzineImages.STYLES[art.imageStyle] ? art.imageStyle : (art.imageStyle === 'bitmap' ? 'dither' : 'normal');
-    if (loc === 'fullWidth') {
-      $('fwTitleSize').value = art.fwTitleSize || '3rem'; $('fwTitleAlign').value = art.fwTitleAlign || 'center';
-      $('fwTextAlign').value = art.fwTextAlign || 'justify'; $('fwColumns').value = art.fwColumns || '2';
-    }
-    editing = { loc, index: index == null ? null : index };
-    $('editStatus').hidden = false;
-    $('editStatus').textContent = `✏️ Stai modificando: ${locLabel(loc)}${index != null && isArticleLoc(loc) ? `, articolo ${index + 1}` : ''}`;
-    $('cancelEditBtn').hidden = false;
-    // durante la modifica si può spostare un articolo, ma non trasformarlo in altro
-    [...$('targetSection').options].forEach(o => { o.disabled = isArticleLoc(loc) ? !isArticleLoc(o.value) : o.value !== loc; });
-    showImageState();
-    refreshFormVisibility();
-    renderPreview();
-    $('newText').focus();
-  }
-
-  function endEdit() {
-    editing = null;
-    $('editStatus').hidden = true;
-    $('cancelEditBtn').hidden = true;
-    [...$('targetSection').options].forEach(o => { o.disabled = false; });
-    clearForm();
-    refreshFormVisibility();
-  }
-
-  function addOrUpdate() {
-    const f = readForm();
-    if (!f.text.trim() && !f.item.image && !['straight', 'fakeAd', 'nextIssue', 'rubric'].includes(f.loc)) {
-      alert('Scrivi almeno il testo, o aggiungi un\'immagine.');
-      $('newText').focus();
-      return;
-    }
-    checkpoint(editing ? `modifica in ${locLabel(editing.loc)}` : `aggiunta in ${locLabel(f.loc)}`);
-    applyForm(content, f, editing);
-    endEdit();
-    commit();
-  }
-
-  // ---------- immagini ----------
-
-  function showImageState() {
-    const local = !$('newImage').value.trim() && formImage.image;
-    $('imageThumbBox').hidden = !local;
-    if (local) {
-      $('imageThumb').src = formImage.image;
-      $('imageInfo').textContent = formImage.imageBaked ? 'Retinata sui pixel, pronta per la fotocopia.' : 'Caricata, senza metadati.';
-    }
-    $('externalWarn').hidden = !/^https?:\/\//i.test($('newImage').value.trim());
-  }
-
-  let imageBusy = false;
-  function setBusy(on, msg) {
-    imageBusy = on;
-    $('addContentBtn').disabled = on;
-    $('imageStyle').disabled = on;
-    if (msg) $('imageInfo').textContent = msg;
-    if (on) $('imageThumbBox').hidden = false;
-  }
-
-  async function applyImageStyle() {
-    if (!formImage.imageOriginal) { renderPreview(); return; }
-    const style = $('imageStyle').value;
-    if (style === 'normal') {
-      formImage.image = formImage.imageOriginal; formImage.imageBaked = false;
-    } else {
-      setBusy(true, 'Retinatura in corso…');
-      try {
-        const up = await EzineImages.upload(await EzineImages.stylize(formImage.imageOriginal, style), style);
-        formImage.image = up.url; formImage.imageBaked = true;
-      } catch (e) {
-        alert('Retinatura non riuscita: ' + e.message);
-        $('imageStyle').value = 'normal';
-        formImage.image = formImage.imageOriginal; formImage.imageBaked = false;
-      } finally { setBusy(false); }
-    }
-    showImageState();
-    renderPreview();
-  }
-
-  async function onImageFile(file) {
-    if (!file) return;
-    $('newImage').value = '';
-    setBusy(true, 'Preparo l\'immagine…');
-    try {
-      const up = await EzineImages.upload(await EzineImages.prepare(file));
-      formImage = { image: up.url, imageOriginal: up.url, imageBaked: false };
-      setBusy(false);
-      await applyImageStyle();
-    } catch (e) {
-      setBusy(false);
-      alert('Caricamento non riuscito: ' + e.message);
-      $('imageFile').value = '';
-      showImageState();
-    }
-  }
-
-  // ---------- anteprima ----------
-
-  function previewContent() {
-    const f = readForm();
-    if (!editing && formIsEmpty(f)) return { d: content, ghost: null };
-    const d = Ezine.clone(content);
-    const ghost = applyForm(d, f, editing);
-    return { d, ghost };
-  }
-
-  function renderPreview() {
-    const { d, ghost } = previewContent();
-    const misure = measurePages(d);
-    const fit = misure.map(m => m.k);
-    // La scala calcolata fa parte dell'uscita: export, stampa e pagine pubblicate
-    // la applicano senza poter misurare nulla. Si salva solo per il contenuto
-    // vero, non per l'anteprima di ciò che si sta scrivendo.
-    if (d === content && content.autoFit && JSON.stringify(fit) !== JSON.stringify(content.fit)) {
-      content.fit = fit;
-      saveLocal();
-      saveDraftSoon();
-    }
-    $('newspaperPreview').innerHTML = Ezine.render(Object.assign({}, d, { fit }), mh, { editable: true, ghost, bw: $('bwMode').checked });
-    fitPreview();
-    showFitReport(misure);
-  }
-  const renderPreviewSoon = debounce(renderPreview, 120);
-
-  // L'anteprima è a dimensione A4 reale: la si riduce per farla stare nel pannello.
-  function fitPreview() {
-    const pane = $('previewPane'), el = $('newspaperPreview'), box = $('previewScaler');
-    const w = el.offsetWidth;
-    const k = Math.min(1, (pane.clientWidth - 24) / w);
-    el.style.transform = `scale(${k})`;
-    box.style.width = (w * k) + 'px';
-    box.style.height = (el.offsetHeight * k) + 'px';
-  }
-
-  // Misura ogni pagina su una copia senza pulsanti di modifica, nascosta (è ciò
-  // che finisce sulla carta), e calcola la scala a cui sta nell'A4.
-  //   natural  quanto occupa a grandezza piena (1 = esattamente un A4)
-  //   k        scala applicata (1 se sta già, o se l'adattamento è spento)
-  //   residual quanto occupa alla scala k (> 1: sfora ancora)
-  function measurePages(d) {
-    let box = $('measureBox');
-    if (!box) { box = document.createElement('div'); box.id = 'measureBox'; document.body.appendChild(box); }
-    box.innerHTML = Ezine.render(Object.assign({}, d, { autoFit: false }), mh, { bw: $('bwMode').checked });
-    const limit = Ezine.a4LimitPx();
-    // L'adattamento punta al 99% del foglio (~3 mm di margine): un altro browser,
-    // o font di sistema leggermente diversi, non devono far traboccare qualche
-    // riga su un secondo foglio quasi vuoto.
-    const target = limit * 0.99;
-    const out = [...box.querySelectorAll('.page-body')].map((body, i) => {
-      const natural = Ezine.measurePageAt(body, 1) / limit;
-      const k = d.autoFit ? Ezine.fitScale(x => Ezine.measurePageAt(body, x), target) : 1;
-      return { page: i + 1, natural, k, residual: Ezine.measurePageAt(body, k) / limit };
-    });
-    box.innerHTML = '';
-    return out;
-  }
-
-  const pct = x => Math.round(x * 100);
-
-  function movableCount(n) {
-    return n === 0 ? content.colLeft.length + content.colRight.length : (content.pages[n - 1] || { articles: [] }).articles.length;
-  }
-
-  function showFitReport(misure) {
-    const shown = [...$('newspaperPreview').querySelectorAll('.page')];
-    const list = $('fitList');
-    list.innerHTML = '';
-    for (const m of misure) {
-      const over = m.residual > 1.005;
-      if (shown[m.page - 1]) shown[m.page - 1].classList.toggle('ez-overflow', over);
-      const li = document.createElement('li');
-      if (over) {
-        li.className = 'over';
-        li.textContent = m.k < 1
-          ? `Pagina ${m.page}: anche ridotta al ${pct(m.k)}% supera l'A4 del ${pct(m.residual - 1)}%`
-          : `Pagina ${m.page}: supera l'A4 del ${pct(m.residual - 1)}%`;
-        if (movableCount(m.page - 1) > 0) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'secondary';
-          b.textContent = `Sposta l'eccedenza a pagina ${m.page + 1}`;
-          b.addEventListener('click', () => relieve(m.page - 1));
-          li.appendChild(b);
-        } else {
-          li.textContent += ' – accorcia i testi: non ci sono articoli da spostare';
-        }
-      } else if (m.k < 1) {
-        li.className = 'fit';
-        li.textContent = `Pagina ${m.page}: adattata all'A4, ridotta al ${pct(m.k)}%`;
-      } else {
-        li.className = 'ok';
-        li.textContent = `Pagina ${m.page}: sta nell'A4 (${pct(m.natural)}% dello spazio)`;
-      }
-      list.appendChild(li);
-    }
-    const n = misure.length, padded = Ezine.bookletOrder(n).n;
-    const sheets = padded / 4, blank = padded - n;
-    const pagine = n === 1 ? '1 pagina' : `${n} pagine`;
-    const bianche = blank === 0 ? '' : blank === 1 ? ' + 1 bianca' : ` + ${blank} bianche`;
-    const fogli = sheets === 1 ? '1 foglio' : `${sheets} fogli`;
-    $('bookletInfo').textContent = `Libretto: ${pagine}${bianche} su ${fogli} A4 fronte/retro.`;
-  }
-
-  // Sposta gli ultimi articoli della pagina n nella successiva (creandola se
-  // serve) finché la pagina sta nell'A4. Gli articoli restano interi e
-  // nell'ordine originale; le sezioni fisse della prima pagina non si spostano.
-  function relieve(n) {
-    if (editing) endEdit();
-    checkpoint(`alleggerimento della pagina ${n + 1}`);
-    let spostati = 0;
-    for (let guard = 0; guard < 80; guard++) {
-      const m = measurePages(content)[n];
-      if (!m || m.residual <= 1.005) break;
-      let art = null;
-      if (n === 0) {
-        const col = content.colRight.length >= content.colLeft.length ? 'colRight' : 'colLeft';
-        art = content[col].pop() || null;
-      } else {
-        art = content.pages[n - 1].articles.pop() || null;
-      }
-      if (!art) break;
-      if (!content.pages[n]) content.pages.splice(n, 0, { title: '', columns: 2, articles: [] });
-      content.pages[n].articles.unshift(art);
-      spostati++;
-    }
-    const resta = measurePages(content)[n];
-    commit();
-    if (resta && resta.residual > 1.005) {
-      alert(`Spostat${spostati === 1 ? 'o 1 articolo' : `i ${spostati} articoli`}, ma la pagina ${n + 1} supera ancora l'A4: ` +
-            'l\'eccedenza sta nelle parti che non si spostano (testata, articolo a tutta larghezza, riquadro, colonne brevi). Accorcia lì i testi.');
-    }
-  }
-
-  // ---------- azioni dentro l'anteprima ----------
-
-  const ACT_LABEL = { delete: 'eliminazione', up: 'spostamento', down: 'spostamento', hide: 'consiglio nascosto',
-                      enable: 'consiglio riattivato', reset: 'riquadro ripristinato' };
-
-  function onPreviewAction(act, loc, index) {
-    const list = listOf(content, loc);
-    if (ACT_LABEL[act]) checkpoint(`${ACT_LABEL[act]} in ${locLabel(loc)}`);
-    switch (act) {
-      case 'edit': loadForEdit(loc, index); return;
-      case 'delete':
-        if (loc === 'fullWidth') content.fullWidth = null;
-        else if (loc === 'nextIssue') content.nextIssue = '';
-        else if (loc === 'rubric') content.fixedRubric = '';
-        else if (list) list.splice(index, 1);
-        break;
-      case 'up': if (list && index > 0) [list[index - 1], list[index]] = [list[index], list[index - 1]]; break;
-      case 'down': if (list && index < list.length - 1) [list[index + 1], list[index]] = [list[index], list[index + 1]]; break;
-      case 'hide': content.fakeAd.enabled = false; break;
-      case 'enable':
-        content.fakeAd.enabled = true;
-        if (!content.fakeAd.text) content.fakeAd.text = '⚠️ CONSIGLIO: difendete i vostri occhi dalla TV di qualità';
-        break;
-      case 'reset': content.straightFromTheMan.text = DEFAULT_STRAIGHT; break;
-      case 'add': case 'addFw':
-        endEdit();
-        $('targetSection').value = loc;
-        refreshFormVisibility();
-        (act === 'addFw' ? $('newTitle') : $('newText')).focus();
-        return;
-    }
-    if (editing) endEdit();
-    commit();
-  }
-
-  function setupPreviewEvents() {
-    const pv = $('newspaperPreview');
-    pv.addEventListener('click', e => {
-      const b = e.target.closest('.ez-btn');
-      if (!b) return;
-      onPreviewAction(b.dataset.act, b.dataset.loc, b.dataset.index === undefined ? null : Number(b.dataset.index));
-    });
-
-    // trascinamento degli articoli, anche fra colonne e pagine diverse
-    let drag = null;
-    const clearMarks = () => pv.querySelectorAll('.drop-before, .drag-over, .dragging').forEach(el => el.classList.remove('drop-before', 'drag-over', 'dragging'));
-    pv.addEventListener('dragstart', e => {
-      const a = e.target.closest && e.target.closest('article[draggable="true"]');
-      if (!a) return;
-      drag = { loc: a.dataset.loc, index: Number(a.dataset.index) };
-      a.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', '');
-    });
-    pv.addEventListener('dragover', e => {
-      if (!drag) return;
-      const zone = e.target.closest('.ez-drop');
-      if (!zone || !isArticleLoc(zone.dataset.loc)) return;
-      e.preventDefault();
-      pv.querySelectorAll('.drop-before, .drag-over').forEach(el => el.classList.remove('drop-before', 'drag-over'));
-      const a = e.target.closest('article[data-index]');
-      if (a && a.dataset.loc === zone.dataset.loc) a.classList.add('drop-before'); else zone.classList.add('drag-over');
-    });
-    pv.addEventListener('drop', e => {
-      if (!drag) return;
-      const zone = e.target.closest('.ez-drop');
-      if (!zone || !isArticleLoc(zone.dataset.loc)) return;
-      e.preventDefault();
-      const to = zone.dataset.loc;
-      const a = e.target.closest('article[data-index]');
-      const from = listOf(content, drag.loc), dest = listOf(content, to);
-      let at = a && a.dataset.loc === to ? Number(a.dataset.index) : dest.length;
-      checkpoint(`trascinamento in ${locLabel(to)}`);
-      const [moved] = from.splice(drag.index, 1);
-      if (from === dest && drag.index < at) at--;
-      dest.splice(at, 0, moved);
-      drag = null;
-      if (editing) endEdit();
-      commit();
-    });
-    pv.addEventListener('dragend', () => { drag = null; clearMarks(); });
-  }
-
-  // ---------- pagine interne ----------
-
-  function renderPagesList() {
-    const box = $('pagesList');
-    box.innerHTML = '';
-    content.pages.forEach((p, i) => {
-      const row = document.createElement('div');
-      row.className = 'page-row';
-      row.innerHTML = `<b>p.${i + 2}</b>
-        <input placeholder="Titolo (facoltativo)" aria-label="Titolo pagina ${i + 2}">
-        <select aria-label="Colonne pagina ${i + 2}"><option value="1">1 col.</option><option value="2">2 col.</option><option value="3">3 col.</option></select>
-        <span><button type="button" title="Sposta su" data-pa="up">⬆️</button><button type="button" title="Elimina" data-pa="del">🗑️</button></span>`;
-      const [title, cols] = [row.querySelector('input'), row.querySelector('select')];
-      title.value = p.title; cols.value = String(p.columns);
-      title.addEventListener('input', () => {
-        checkpoint(`titolo della pagina ${i + 2}`, `pageTitle:${i}`);
-        p.title = title.value; commit({ keepTargets: true });
-      });
-      cols.addEventListener('change', () => { checkpoint(`colonne della pagina ${i + 2}`); p.columns = Number(cols.value); commit(); });
-      row.querySelector('[data-pa="up"]').disabled = i === 0;
-      row.addEventListener('click', e => {
-        const b = e.target.closest('[data-pa]');
-        if (!b) return;
-        if (b.dataset.pa === 'del' && p.articles.length &&
-            !confirm(`La pagina ${i + 2} contiene ${p.articles.length} articol${p.articles.length === 1 ? 'o' : 'i'}. Eliminarla?`)) return;
-        checkpoint(`${b.dataset.pa === 'del' ? 'eliminazione' : 'spostamento'} della pagina ${i + 2}`);
-        if (b.dataset.pa === 'up' && i > 0) [content.pages[i - 1], content.pages[i]] = [content.pages[i], content.pages[i - 1]];
-        if (b.dataset.pa === 'del') content.pages.splice(i, 1);
-        if (editing) endEdit();
-        commit();
-      });
-      box.appendChild(row);
-    });
-  }
-
-  // ---------- stato, bozza e salvataggio ----------
-
-  function commit(opts = {}) {
-    hist.settle(content);
-    updateUndoUi();
-    dirty = true;
-    saveLocal();
-    saveDraftSoon();
-    if (!opts.keepTargets) { rebuildTargets(); renderPagesList(); }
-    else rebuildTargets();
-    refreshFormVisibility();
-    updateIssueUi();
-    renderPreview();
-  }
-
-  // ---------- annulla e ripeti ----------
-
-  // Ogni modifica al numero chiama checkpoint() prima di cambiarlo e commit()
-  // dopo. Si annulla il contenuto del numero; se il passo annullato aveva
-  // cambiato uscita (apri dall'archivio, nuovo numero, contenuto di esempio)
-  // tornano anche il collegamento all'uscita e il suo titolo. Le impostazioni
-  // della testata, comuni a tutti i numeri, restano fuori.
-  const hist = EzineHistory.create({ limit: 100 });
-
-  // La cronologia si conserva nella scheda (sessionStorage): sopravvive al
-  // ricaricamento e sparisce chiudendola. Insieme si salva il numero su cui è
-  // stata registrata: al riavvio si riprende solo se è ancora quello, perché
-  // nel frattempo un'altra scheda o un altro computer possono averlo cambiato.
-  const HIST_KEY = 'ezine.cronologia';
-  function saveHistoryNow() {
-    const at = JSON.stringify(content);
-    // se lo spazio non basta si tengono meno passi, gli ultimi
-    for (const max of [100, 30, 10]) {
-      try { sessionStorage.setItem(HIST_KEY, JSON.stringify(Object.assign({ at }, hist.dump(max)))); return; } catch (e) { /* si riprova */ }
-    }
-    try { sessionStorage.removeItem(HIST_KEY); } catch (e) { /* storage non disponibile */ }
-  }
-  const saveHistorySoon = debounce(saveHistoryNow, 500);
-  function loadHistory() {
-    try {
-      const h = JSON.parse(sessionStorage.getItem(HIST_KEY) || 'null');
-      if (h && h.at === JSON.stringify(content)) hist.load(h);
-    } catch (e) { /* cronologia illeggibile: si riparte vuoti */ }
-  }
-
-  function snapshot() {
-    return { content, issue: Object.assign({}, issue), title: $('issueTitle').value, dirty };
-  }
-  function checkpoint(label, key) { hist.checkpoint(snapshot(), label, key); }
-
-  function restoreState(s) {
-    content = Ezine.normalize(s.content);
-    if (s.issue.id !== issue.id) {
-      issue = Object.assign({}, s.issue);
-      $('issueTitle').value = s.title;
-      dirty = s.dirty;
-    } else {
-      // Stessa uscita: resta la data dell'ultimo salvataggio, altrimenti il
-      // prossimo aggiornamento segnalerebbe un conflitto inesistente.
-      dirty = true;
-    }
-    if (editing) endEdit();
-    fillHeaderFields(); applyIdentity();
-    saveLocal(); saveDraftSoon();
-    rebuildTargets(); renderPagesList(); refreshFormVisibility(); updateIssueUi(); renderPreview();
-    updateUndoUi();
-  }
-
-  function undoRedo(redo) {
-    const r = redo ? hist.redo(snapshot()) : hist.undo(snapshot());
-    if (r) restoreState(r.state);
-  }
-
-  function updateUndoUi() {
-    $('undoBtn').disabled = !hist.canUndo();
-    $('redoBtn').disabled = !hist.canRedo();
-    $('undoBtn').title = hist.canUndo() ? `Annulla: ${hist.undoLabel()} (Ctrl+Z)` : 'Niente da annullare';
-    $('redoBtn').title = hist.canRedo() ? `Ripeti: ${hist.redoLabel()} (Ctrl+Y)` : 'Niente da ripetere';
-    saveHistorySoon();
-  }
-
-  // Ctrl+Z / Ctrl+Y (o Ctrl+Maiusc+Z; Cmd su Mac). Dentro un campo di testo
-  // resta l'annulla del browser, che corregge solo quello che stai scrivendo.
-  function onUndoKey(e) {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-    const k = e.key.toLowerCase();
-    if (k !== 'z' && k !== 'y') return;
-    const t = e.target;
-    const typing = t.isContentEditable || t.tagName === 'TEXTAREA' ||
-      (t.tagName === 'INPUT' && !['checkbox', 'radio', 'color', 'file', 'button', 'submit', 'range'].includes(t.type));
-    if (typing) return;
-    e.preventDefault();
-    undoRedo(k === 'y' || e.shiftKey);
-  }
-
-  function draftPayload() {
-    return { content, issue, dirty, title: $('issueTitle').value, savedAt: new Date().toISOString() };
-  }
-
-  function saveLocal() {
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(draftPayload())); }
-    catch (e) { /* spazio esaurito o accesso negato: resta la bozza sul server */ }
-  }
-
-  let lastServerSave = null, pendingDraft = false;
-  async function saveDraftNow() {
-    pendingDraft = false;
-    try {
-      await postJson('api/draft.php', { payload: draftPayload() });
-      lastServerSave = new Date();
-      setDraftStatus();
-    } catch (e) {
-      $('draftStatus').className = 'status warn';
-      $('draftStatus').textContent = `⚠️ Bozza non salvata sul server (${e.message}): resta solo in questo browser.`;
-    }
-  }
-  const saveDraftDebounced = debounce(saveDraftNow, 1500);
-  function saveDraftSoon() { pendingDraft = true; saveDraftDebounced(); }
-
-  function setDraftStatus() {
-    $('draftStatus').className = 'status';
-    $('draftStatus').textContent = lastServerSave
-      ? `Bozza salvata sul server alle ${timeIt(lastServerSave)}${dirty ? ' · modifiche non ancora archiviate' : ''}`
-      : 'Bozza di lavoro';
-  }
-
-  function updateIssueUi() {
-    const linked = issue.id != null;
-    $('updateIssueBtn').hidden = !linked;
-    $('updateIssueBtn').textContent = `🔄 Aggiorna uscita #${issue.id}`;
-    $('issueStatus').textContent = linked
-      ? `Collegata all'uscita #${issue.id}${dirty ? ' · ci sono modifiche da archiviare' : ' · archiviata'}`
-      : 'Bozza non ancora archiviata';
-    setDraftStatus();
-  }
-
-  function readLocalDraft() {
-    try {
-      const v = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
-      if (v && v.content) return v;
-      // Versioni precedenti salvavano direttamente il contenuto, con un'altra
-      // chiave: lo si riconosce dalla struttura. La chiave NON viene rimossa qui,
-      // ma solo dopo che la bozza è stata messa al sicuro (vedi boot).
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k === LOCAL_KEY) continue;
-        try {
-          const old = JSON.parse(localStorage.getItem(k));
-          if (old && old.header && Array.isArray(old.colLeft)) {
-            return { content: old, issue: { id: null, updatedAt: null }, dirty: true, savedAt: '1970-01-01T00:00:00Z', legacyKey: k };
-          }
-        } catch (e) { /* chiave estranea */ }
-      }
-    } catch (e) { /* localStorage non disponibile */ }
-    return null;
-  }
-
-  function applyDraft(p) {
-    content = Ezine.normalize(p.content);
-    issue = Object.assign({ id: null, updatedAt: null }, p.issue || {});
-    dirty = !!p.dirty;
-    $('issueTitle').value = p.title || '';
-  }
-
-  function fillHeaderFields() {
-    $('anno').value = content.header.anno;
-    $('numero').value = content.header.numero;
-    $('data').value = content.header.data;
-    $('titleColor').value = content.header.titleColor || '#8b1f1f';
-    $('autoFit').checked = content.autoFit !== false;
-  }
-
-  function withMasthead(d) {
-    const c = Ezine.clone(d);
-    c.masthead = Ezine.clone(mh);   // l'uscita archiviata conserva la sua testata
-    return c;
-  }
-
-  async function saveNew() {
-    const title = $('issueTitle').value.trim() || `Uscita del ${new Date().toLocaleString('it-IT')}`;
-    try {
-      const r = await postJson('api/save_issue.php', { title, data: content.header.data, content: withMasthead(content) });
-      issue = { id: r.id, updatedAt: r.updated_at };
-      $('issueTitle').value = title;
-      dirty = false;
-      saveLocal(); saveDraftNow(); updateIssueUi();
-      alert(`Uscita salvata nell'archivio con il numero #${r.id}. Le prossime modifiche si archiviano con “Aggiorna”.`);
-    } catch (e) { alert('Salvataggio non riuscito: ' + e.message); }
-  }
-
-  async function updateIssue(force = false) {
-    if (issue.id == null) return;
-    try {
-      const r = await postJson('api/update_issue.php', {
-        id: issue.id, title: $('issueTitle').value.trim(), data: content.header.data,
-        content: withMasthead(content), expected_updated_at: issue.updatedAt, force
-      });
-      issue.updatedAt = r.updated_at;
-      dirty = false;
-      saveLocal(); saveDraftNow(); updateIssueUi();
-      alert(`Uscita #${issue.id} aggiornata. La versione precedente è nella cronologia dell'archivio.`);
-    } catch (e) {
-      if (e.status === 409) {
-        if (confirm('Questa uscita è stata salvata da un\'altra finestra dopo che l\'hai aperta.\n\nSovrascriverla con la versione che hai qui? (Quella attuale resterà comunque nella cronologia.)')) updateIssue(true);
-      } else if (e.status === 404) {
-        alert('L\'uscita non esiste più nell\'archivio. Usa “Salva come nuova uscita”.');
-        issue = { id: null, updatedAt: null }; updateIssueUi();
-      } else alert('Aggiornamento non riuscito: ' + e.message);
-    }
-  }
-
-  function nextNumberFrom(d) {
-    const c = Ezine.clone(d);
-    const n = parseInt(c.header.numero, 10);
-    if (!Number.isNaN(n)) c.header.numero = String(n + 1);
-    c.header.data = todayIt();
-    delete c.masthead;
-    return c;
-  }
-
-  function startNextIssue() {
-    if (dirty && issue.id != null && !confirm('Ci sono modifiche non archiviate nell\'uscita corrente. Iniziare comunque il numero successivo?')) return;
-    checkpoint('nuovo numero');
-    content = Ezine.normalize(nextNumberFrom(content));
-    issue = { id: null, updatedAt: null };
-    $('issueTitle').value = '';
-    endEdit(); fillHeaderFields();
-    commit();
-  }
-
-  // Apre un'uscita dell'archivio, per modificarla o come base del numero successivo.
-  async function openFromArchive(id, mode) {
-    if (dirty && issue.id !== id && !confirm('La bozza in corso ha modifiche non archiviate e verrà sostituita. Continuare?')) return;
-    try {
-      const r = await api(`api/load_issue.php?id=${id}`);
-      checkpoint(mode === 'duplicate' ? `nuovo numero dall'uscita #${id}` : `apertura dell'uscita #${id}`);
-      if (mode === 'duplicate') {
-        content = Ezine.normalize(nextNumberFrom(r.content));
-        issue = { id: null, updatedAt: null };
-        $('issueTitle').value = '';
-        dirty = true;
-      } else {
-        const c = Ezine.clone(r.content); delete c.masthead;
-        content = Ezine.normalize(c);
-        issue = { id: r.id, updatedAt: r.updated_at };
-        $('issueTitle').value = r.title || '';
-        dirty = false;
-      }
-      endEdit(); fillHeaderFields();
-      saveLocal(); saveDraftNow();
-      rebuildTargets(); renderPagesList(); updateIssueUi(); renderPreview();
-      hist.settle(content); updateUndoUi();
-    } catch (e) { alert('Impossibile aprire l\'uscita: ' + e.message); }
-  }
-
-  // ---------- impostazioni della testata ----------
-
-  function fillSettings() {
-    document.querySelectorAll('[data-mh]').forEach(el => { el.value = mh[el.dataset.mh] || ''; });
-    document.querySelectorAll('[data-mh-section]').forEach(el => { el.value = mh.sections[el.dataset.mhSection] || ''; });
-  }
-  function applyIdentity() {
-    document.title = `${mh.fullName} – Editor`;
-    $('appTitle').textContent = `🖋️ Editor – ${mh.fullName}`;
-    Ezine.favicon(mh.nameA || mh.fullName, content ? content.header.titleColor : '#8b1f1f');
-  }
-  const saveSettingsSoon = debounce(async () => {
-    try {
-      await postJson('api/settings.php', { masthead: mh });
-      $('settingsStatus').textContent = `Impostazioni salvate alle ${timeIt()}.`;
-    } catch (e) { $('settingsStatus').textContent = '⚠️ Impostazioni non salvate: ' + e.message; }
-  }, 800);
-  function onSettingsChange() {
-    applyIdentity(); renderPreviewSoon(); saveSettingsSoon();
-  }
-
-  // ---------- stampa ed esportazione ----------
-
-  function fileBase() {
-    const raw = `${mh.exportName || 'ezine'}-anno-${content.header.anno}-n${content.header.numero}`;
-    return raw.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9-]+/g, '_').replace(/_+/g, '_');
-  }
-
-  async function openPrint(mode) {
-    // la finestra va aperta subito, dentro il clic, o il browser la blocca
-    const w = window.open('', '_blank');
-    if (!w) { alert('Il browser ha bloccato la finestra di stampa: consenti i pop-up per questo sito.'); return; }
-    w.document.write('<p style="font:16px sans-serif;padding:2rem">Preparazione della stampa…</p>');
-    try {
-      const html = await Ezine.printDocument(content, mh, { mode, bw: $('bwMode').checked, title: `${mh.fullName} – Anno ${content.header.anno} N. ${content.header.numero}` });
-      w.document.open(); w.document.write(html); w.document.close();
-    } catch (e) { w.close(); alert('Stampa non riuscita: ' + e.message); }
-  }
-
-  async function exportHtml() {
-    try {
-      const html = await Ezine.exportDocument(content, mh, { bw: $('bwMode').checked, title: `${mh.fullName} – Anno ${content.header.anno} N. ${content.header.numero}` });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-      a.download = fileBase() + '.html';
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    } catch (e) { alert('Esportazione non riuscita: ' + e.message); }
-  }
-
-  // ---------- Markdown ----------
-
-  function mdAction(kind) {
-    const ta = $('newText');
-    const [s, e] = [ta.selectionStart, ta.selectionEnd];
-    const sel = ta.value.slice(s, e);
-    let ins, caret;
-    if (kind === 'bold') { ins = `**${sel || 'grassetto'}**`; caret = sel ? s + ins.length : s + 2; }
-    else if (kind === 'italic') { ins = `*${sel || 'corsivo'}*`; caret = sel ? s + ins.length : s + 1; }
-    else if (kind === 'link') {
-      const url = prompt('Indirizzo del link (https://…):', 'https://');
-      if (!url || !/^(https?:\/\/|mailto:)/i.test(url)) return;
-      ins = `[${sel || 'testo del link'}](${url})`; caret = s + ins.length;
-    } else { ins = '\n\n'; caret = s + 2; }
-    ta.setRangeText(ins, s, e, 'end');
-    if (!sel && kind !== 'para' && kind !== 'link') ta.setSelectionRange(caret, caret + (kind === 'bold' ? 9 : 7));
-    ta.focus();
-    renderPreviewSoon();
-  }
-
-  // ---------- avvio ----------
-
-  function bindUi() {
-    for (const id of ['anno', 'numero', 'data']) $(id).addEventListener('input', () => {
-      checkpoint(`${$(id).labels[0].textContent.toLowerCase()} della testata`, `header:${id}`);
-      content.header[id] = $(id).value; commit({ keepTargets: true });
-    });
-    $('titleColor').addEventListener('input', () => {
-      checkpoint('colore del nome', 'titleColor');
-      content.header.titleColor = $('titleColor').value; applyIdentity(); commit({ keepTargets: true });
-    });
-
-    $('targetSection').addEventListener('change', () => { refreshFormVisibility(); renderPreview(); });
-    const formFields = ['newTitle', 'newText', 'newKicker', 'kickerSelect', 'newByline', 'imageFloat', 'imagePosition',
-                        'imageCaption', 'coloredBg', 'fwTitleSize', 'fwTitleAlign', 'fwTextAlign', 'fwColumns'];
-    for (const id of formFields) $(id).addEventListener('input', renderPreviewSoon);
-    $('newImage').addEventListener('input', () => { showImageState(); renderPreviewSoon(); });
-    $('imageFile').addEventListener('change', () => onImageFile($('imageFile').files[0]));
-    $('imageClear').addEventListener('click', () => {
-      formImage = { image: '', imageOriginal: '', imageBaked: false };
-      $('imageFile').value = ''; $('newImage').value = '';
-      showImageState(); renderPreview();
-    });
-    $('imageStyle').addEventListener('change', applyImageStyle);
-    document.querySelectorAll('[data-md]').forEach(b => b.addEventListener('click', () => mdAction(b.dataset.md)));
-
-    $('addContentBtn').addEventListener('click', addOrUpdate);
-    $('cancelEditBtn').addEventListener('click', () => { endEdit(); renderPreview(); });
-    $('addPageBtn').addEventListener('click', () => {
-      checkpoint('nuova pagina');
-      content.pages.push({ title: '', columns: 2, articles: [] });
-      commit();
-      $('targetSection').value = `page:${content.pages.length - 1}`;
-      refreshFormVisibility();
-    });
-
-    $('saveIssueBtn').addEventListener('click', saveNew);
-    $('updateIssueBtn').addEventListener('click', () => updateIssue(false));
-    $('nextIssueBtn').addEventListener('click', startNextIssue);
-    $('archiveBtn').addEventListener('click', () => { if (pendingDraft) saveDraftNow(); location.href = 'archivio.php'; });
-    $('issueTitle').addEventListener('input', () => { saveLocal(); saveDraftSoon(); });
-
-    $('bwMode').addEventListener('change', renderPreview);
-    $('autoFit').addEventListener('change', () => { checkpoint('adattamento all\'A4'); content.autoFit = $('autoFit').checked; commit({ keepTargets: true }); });
-    $('printBtn').addEventListener('click', () => openPrint('normal'));
-    $('bookletBtn').addEventListener('click', () => openPrint('booklet'));
-    $('exportBtn').addEventListener('click', exportHtml);
-
-    document.querySelectorAll('[data-mh]').forEach(el => el.addEventListener('input', () => { mh[el.dataset.mh] = el.value; onSettingsChange(); }));
-    document.querySelectorAll('[data-mh-section]').forEach(el => el.addEventListener('input', () => { mh.sections[el.dataset.mhSection] = el.value; onSettingsChange(); }));
-    $('mhLogoFile').addEventListener('change', async () => {
-      const f = $('mhLogoFile').files[0];
-      if (!f) return;
-      try {
-        const up = await EzineImages.upload(await EzineImages.prepare(f, { maxSide: 600, png: true }), 'logo');
-        mh.logo = up.url; $('mhLogo').value = up.url; onSettingsChange();
-      } catch (e) { alert('Caricamento del logo non riuscito: ' + e.message); }
-      $('mhLogoFile').value = '';
-    });
-
-    $('resetAllBtn').addEventListener('click', () => {
-      if (!confirm('Sostituire il numero in lavorazione con il contenuto di esempio?\n\nSi può tornare indietro con ↶ Annulla, finché non chiudi questa scheda.')) return;
-      checkpoint('contenuto di esempio');
-      content = exampleContent();
-      issue = { id: null, updatedAt: null };
-      $('issueTitle').value = '';
-      endEdit(); fillHeaderFields(); commit();
-    });
-
-    // chiudendo o ricaricando, l'ultimo stato della cronologia parte subito
-    window.addEventListener('pagehide', saveHistoryNow);
-    $('undoBtn').addEventListener('click', () => undoRedo(false));
-    $('redoBtn').addEventListener('click', () => undoRedo(true));
-    document.addEventListener('keydown', onUndoKey);
-
-    setupPreviewEvents();
-    window.addEventListener('resize', debounce(fitPreview, 100));
-    // chiudendo la pagina, l'ultima bozza parte comunque verso il server
-    window.addEventListener('pagehide', () => {
-      if (!pendingDraft) return;
-      navigator.sendBeacon('api/draft.php', new Blob([JSON.stringify({ payload: draftPayload() })], { type: 'application/json' }));
-    });
-  }
-
-  async function boot() {
-    for (const [v, t] of Object.entries(EzineImages.STYLES)) $('imageStyle').add(new Option(t, v));
-    try { mh = Ezine.masthead((await api('api/settings.php')).masthead); } catch (e) { mh = Ezine.masthead(); }
-    fillSettings();
-
-    const local = readLocalDraft();
-    let server = null;
-    try { server = (await api('api/draft.php')).payload; } catch (e) { /* si lavora con la copia locale */ }
-    let chosen = [local, server].filter(Boolean).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)))[0];
-    // Una bozza della versione precedente non ha data: non la si scarta in
-    // silenzio a favore di quella sul server, si chiede.
-    if (local && local.legacyKey) {
-      chosen = !server || confirm('In questo browser c\'è una bozza salvata dalla versione precedente dell\'editor.\n\nRecuperarla? (Annulla per tenere la bozza salvata sul server.)') ? local : server;
-    }
-    if (chosen) applyDraft(chosen); else content = exampleContent();
-    if (!content.header.data) content.header.data = todayIt();
-    // La bozza scelta va scritta subito ovunque, poi la vecchia chiave si può togliere.
-    saveLocal();
-    if (chosen && chosen !== server) await saveDraftNow();
-    if (local && local.legacyKey) { try { localStorage.removeItem(local.legacyKey); } catch (e) { /* irrilevante */ } }
-
-    loadHistory();
-    fillHeaderFields();
-    applyIdentity();
-    bindUi();
-    rebuildTargets();
-    renderPagesList();
-    refreshFormVisibility();
-    updateIssueUi();
-    updateUndoUi();
-    renderPreview();
-
-    const q = new URLSearchParams(location.search);
-    const id = Number(q.get('edit') || q.get('from'));
-    if (id > 0) {
-      history.replaceState(null, '', location.pathname);  // ricaricando non si riapre
-      await openFromArchive(id, q.get('from') ? 'duplicate' : 'edit');
-    }
-  }
-
-  boot();
-})();
-</script>
+  </section>
+</main>
+
+<script src="assets/ui.js?v=5"></script>
+<script src="assets/render.js?v=5"></script>
+<script src="assets/images.js?v=5"></script>
+<script src="assets/history.js?v=5"></script>
+<script src="assets/editor.js?v=5"></script>
 </body>
 </html>

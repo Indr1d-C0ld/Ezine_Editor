@@ -28,7 +28,7 @@ $json = $zip->getFromName('archive.json');
 $dati = $json !== false ? json_decode($json, true) : null;
 if (!is_array($dati) || ($dati['format'] ?? '') !== 'ezine-backup') ezine_errore('archive.json mancante o non riconosciuto', 400);
 
-$esito = ['issues_imported' => 0, 'issues_skipped' => 0, 'revisions_imported' => 0, 'publications_imported' => 0,
+$esito = ['issues_imported' => 0, 'issues_skipped' => 0, 'revisions_imported' => 0, 'publications_imported' => 0, 'deposito_imported' => 0,
           'images_imported' => 0, 'images_skipped' => 0, 'images_invalid' => 0, 'settings_restored' => false];
 
 foreach ($immagini as $nome => $indice) {
@@ -108,6 +108,28 @@ foreach ($dati['publications'] ?? [] as $p) {
     $insPub->execute();
     $insPub->reset();
     $esito['publications_imported']++;
+}
+
+// Articoli in attesa e modelli: come le uscite, quelli già presenti si saltano.
+// I backup fatti prima del deposito non hanno questa voce.
+$depEsiste = $db->prepare('SELECT 1 FROM deposito WHERE tipo = :tipo AND titolo = :titolo AND contenuto = :contenuto LIMIT 1');
+$insDep = $db->prepare('INSERT INTO deposito (tipo, titolo, contenuto, created_at, usato_il) VALUES (:tipo, :titolo, :contenuto, :creato, :usato)');
+foreach ($dati['deposito'] ?? [] as $v) {
+    if (!is_array($v) || !in_array($v['tipo'] ?? null, EZINE_TIPI_DEPOSITO, true)
+        || !is_string($v['contenuto'] ?? null) || !is_array(json_decode($v['contenuto'], true))) continue;
+    foreach ([$depEsiste, $insDep] as $q) {
+        $q->bindValue(':tipo', $v['tipo'], SQLITE3_TEXT);
+        $q->bindValue(':titolo', (string) ($v['titolo'] ?? 'Senza titolo'), SQLITE3_TEXT);
+        $q->bindValue(':contenuto', $v['contenuto'], SQLITE3_TEXT);
+    }
+    $trovato = $depEsiste->execute()->fetchArray();
+    $depEsiste->reset();
+    if ($trovato) continue;
+    $insDep->bindValue(':creato', $v['created_at'] ?? gmdate('Y-m-d H:i:s'), SQLITE3_TEXT);
+    $insDep->bindValue(':usato', $v['usato_il'] ?? null, isset($v['usato_il']) ? SQLITE3_TEXT : SQLITE3_NULL);
+    $insDep->execute();
+    $insDep->reset();
+    $esito['deposito_imported']++;
 }
 
 $vuote = !$db->querySingle("SELECT 1 FROM settings WHERE key = 'masthead'");

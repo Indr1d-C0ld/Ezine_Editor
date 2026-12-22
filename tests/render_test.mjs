@@ -89,6 +89,30 @@ verifica('l\'anteprima mentre si scrive evidenzia solo l\'elemento in corso', co
 verifica('pagesOnly restituisce l\'HTML di ogni pagina', E.render(doc, null, { pagesOnly: true }).length === 2);
 verifica('modalità bianco e nero', E.render(doc, null, { bw: true }).includes('class="newspaper bw"'));
 
+verifica('un elemento non ancora aggiunto non ha comandi né si trascina', (() => {
+  const h = E.render({ header: {}, colLeft: [{ text: 'nuovo' }] }, null, { editable: true, ghost: { loc: 'colLeft', index: 0, isNew: true } });
+  return h.includes('ez-ghost') && !h.includes('draggable') && !h.includes('data-loc="colLeft" data-index');
+})());
+
+verifica('i comandi non chiudono il paragrafo in cui stanno', !E.render({ header: {}, roundup: [{ text: 'a' }] }, null, { editable: true }).includes('<div class="ez-tools"'));
+
+// ===================================================================
+sezione('Sezioni vuote e testata');
+const vuoto = E.render({ header: {} }, null);
+verifica('piè di pagina: le voci vuote non si stampano', !vuoto.includes('PROSSIMO NUMERO') && !vuoto.includes('RUBRICA FISSA'));
+verifica('...ma nell\'editor ci sono, per riempirle', E.render({ header: {} }, null, { editable: true }).includes('PROSSIMO NUMERO'));
+verifica('riquadro e colonne brevi vuoti non lasciano il solo titolo', !vuoto.includes('feature-box') && !vuoto.includes('columns-3'));
+const dueBrevi = E.render({ header: {}, roundup: [{ text: 'a' }], fight: [{ text: 'b' }] }, null);
+verifica('le colonne brevi rimaste si dividono la larghezza', dueBrevi.includes('--n:2') && !dueBrevi.includes('LETTERE'));
+verifica('l\'anno del copyright segue la data di testata', E.render({ header: { data: 'Lunedì 5 ottobre 1998' } }, null).includes('© 1998'));
+verifica('senza un anno nella data vale quello corrente', E.render({ header: { data: 'autunno' } }, null).includes(`© ${new Date().getFullYear()}`));
+
+// ===================================================================
+sezione('Lettura da telefono');
+const letto = await E.exportDocument({ header: {} }, {});
+verifica('l\'export diventa a colonna unica sugli schermi stretti', letto.includes('@media screen and (max-width: 820px)'));
+verifica('...ma la stampa no: la regola vale solo a schermo', !(await E.printDocument({ header: {} }, {})).includes('max-width: 820px'));
+
 // ===================================================================
 sezione('Immagini');
 const art = (extra) => E.renderArticle(Object.assign({ title: 'T', text: 'a b c d e f\n\ng h i', image: 'uploads/x.jpg', imagePosition: 'top' }, extra));
@@ -99,6 +123,10 @@ verifica('immagine in mezzo fra due paragrafi', mezzo.indexOf('<p') < mezzo.inde
 verifica('le immagini retinate non ricevono filtri CSS', art({ imageBaked: true, imageStyle: 'woodcut' }).includes('img-baked') && !art({ imageBaked: true, imageStyle: 'woodcut' }).includes('img-woodcut'));
 verifica('le immagini esterne mantengono i filtri storici', art({ image: 'https://a.it/x.jpg', imageStyle: 'woodcut' }).includes('img-woodcut'));
 verifica('le virgolette nel percorso dell\'immagine vengono neutralizzate', !E.renderArticle({ text: 'x', image: 'a.jpg" onerror="alert(1)' }).includes('" onerror="'));
+
+const conMisure = E.render({ header: {}, colLeft: [{ text: 'x', image: 'uploads/a.jpg' }, { text: 'y', image: 'uploads/b.jpg' }] }, null, { sizes: { 'uploads/a.jpg': [800, 600], 'uploads/b.jpg': [0, 0] } });
+verifica('le misure note finiscono nel tag, così lo spazio c\'è prima del file', conMisure.includes('src="uploads/a.jpg" width="800" height="600"'));
+verifica('...quelle di un\'immagine che non si carica no', conMisure.includes('src="uploads/b.jpg" alt='));
 
 // ===================================================================
 sezione('Adattamento all\'A4');
@@ -192,6 +220,7 @@ verifica('ogni pagina compare una sola volta', [4, 8, 12, 16].every(k => {
 const lib = E.renderBooklet(doc, null);
 verifica('il libretto di 2 pagine occupa 1 foglio, 2 facciate', lib.sheets === 1 && conta(lib.html, 'class="sheet-side"') === 2);
 verifica('le pagine mancanti sono bianche', conta(lib.html, 'page-blank') === 2);
+verifica('istruzioni al singolare con un foglio solo', (await E.printDocument({ header: {} }, {}, { mode: 'booklet' })).includes('Libretto: 1 pagina + 3 bianche su 1 foglio A4'));
 
 // ===================================================================
 const totale = passati + falliti.length;

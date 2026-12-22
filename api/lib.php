@@ -2,12 +2,15 @@
 // lib.php – funzioni condivise dagli endpoint in api/.
 // Non va mai richiesto direttamente: è bloccato da api/.htaccess.
 
-const EZINE_SCHEMA_VERSION = 4;
+const EZINE_SCHEMA_VERSION = 5;
 
 // Campi che contengono testo scritto davvero dall'autore. Tutto il resto del
 // contenuto (nomi dei campi, valori di servizio come "normal"/"none", percorsi
 // delle immagini) va ignorato da ricerca, statistiche e nuvola di parole.
 const CAMPI_TESTUALI = ['text', 'title', 'kicker', 'byline', 'imageCaption', 'nextIssue', 'fixedRubric'];
+
+// Cosa può stare nel deposito (tabella deposito, endpoint api/deposito.php).
+const EZINE_TIPI_DEPOSITO = ['articolo', 'modello'];
 
 const DIR_UPLOADS = __DIR__ . '/../uploads';
 
@@ -85,6 +88,20 @@ function ezine_migra(SQLite3 $db): void {
         // rende "da aggiornare" un'uscita già pubblicata.
         $db->exec("ALTER TABLE issues ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'");
     }
+    if ($versione < 5) {
+        // Deposito: articoli messi da parte per un numero futuro e modelli di
+        // numero. Sono contenuti JSON come quelli delle uscite, ma fuori
+        // dall'archivio: ricerca, nuvola e statistiche non li considerano.
+        $db->exec("CREATE TABLE IF NOT EXISTS deposito (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tipo TEXT NOT NULL,
+            titolo TEXT NOT NULL,
+            contenuto TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            usato_il DATETIME
+        )");
+        $db->exec('CREATE INDEX IF NOT EXISTS idx_deposito_tipo ON deposito(tipo, id)');
+    }
     $db->exec('PRAGMA user_version = ' . EZINE_SCHEMA_VERSION);
     $db->exec('COMMIT');
 }
@@ -107,9 +124,35 @@ function ezine_metodo(string ...$ammessi): void {
         header('Allow: ' . implode(', ', $ammessi));
         ezine_errore('Metodo non ammesso', 405);
     }
+    if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) ezine_stessa_origine();
+}
+
+// Il browser allega le credenziali di Basic Auth anche alle richieste che
+// partono da un altro sito: senza questo controllo una pagina ostile, aperta
+// mentre si è collegati, potrebbe creare o cancellare uscite. Sec-Fetch-Site e
+// Origin li scrive il browser e una pagina non può falsificarli. Gli strumenti
+// a riga di comando non mandano né l'uno né l'altro, e passano: non hanno le
+// credenziali di qualcun altro da sfruttare.
+function ezine_stessa_origine(): void {
+    $sito = $_SERVER['HTTP_SEC_FETCH_SITE'] ?? null;
+    if ($sito !== null && !in_array($sito, ['same-origin', 'none'], true)) {
+        ezine_errore('Richiesta proveniente da un altro sito', 403);
+    }
+    $origine = $_SERVER['HTTP_ORIGIN'] ?? null;
+    if ($origine !== null) {
+        // solo host e porta: dietro un proxy lo schema visto da PHP può differire
+        $host = preg_replace('#^https?://#i', '', $origine);
+        if (strcasecmp($host, $_SERVER['HTTP_HOST'] ?? '') !== 0) {
+            ezine_errore('Richiesta proveniente da un altro sito', 403);
+        }
+    }
 }
 
 function ezine_input_json(): array {
+    // Un modulo HTML non può inviare questo tipo: seconda barriera contro le
+    // richieste costruite da altri siti (vedi ezine_stessa_origine).
+    $tipo = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));
+    if ($tipo !== 'application/json') ezine_errore('Atteso Content-Type: application/json', 415);
     $dati = json_decode(file_get_contents('php://input'), true);
     if (!is_array($dati)) ezine_errore('JSON non valido', 400);
     return $dati;
@@ -327,11 +370,21 @@ function ezine_jpeg_senza_commenti(string $jpg): string {
     return $out . substr($jpg, $i);
 }
 
-// Tutti i percorsi uploads/... citati da uscite, revisioni, bozza e impostazioni.
+// Nomi delle versioni retinate: stanno nel campo "image" quando "imageBaked" è
+// vero. La libreria non le propone, perché da lì si riparte dall'originale.
+function ezine_immagini_retinate($nodo): array {
+    if (!is_array($nodo)) return [];
+    $out = [];
+    if (!empty($nodo['imageBaked']) && is_string($nodo['image'] ?? null)) $out[] = basename($nodo['image']);
+    foreach ($nodo as $v) if (is_array($v)) array_push($out, ...ezine_immagini_retinate($v));
+    return $out;
+}
+
+// Tutti i percorsi uploads/... citati da uscite, revisioni, bozza, impostazioni e deposito.
 function ezine_immagini_in_uso(SQLite3 $db): array {
     $testi = [];
     foreach (['SELECT content FROM issues', 'SELECT content FROM issue_revisions',
-              'SELECT payload FROM drafts', 'SELECT value FROM settings'] as $q) {
+              'SELECT payload FROM drafts', 'SELECT value FROM settings', 'SELECT contenuto FROM deposito'] as $q) {
         $r = $db->query($q);
         while ($row = $r->fetchArray(SQLITE3_NUM)) $testi[] = (string) $row[0];
     }

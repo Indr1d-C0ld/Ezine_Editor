@@ -1,6 +1,6 @@
 <?php
-// Backup completo in un unico .zip: uscite, revisioni, impostazioni, bozza e
-// tutte le immagini caricate. Ripristinabile con restore_backup.php.
+// Backup completo in un unico .zip: uscite, revisioni, impostazioni, bozza,
+// deposito (articoli in attesa e modelli) e tutte le immagini caricate. Ripristinabile con restore_backup.php.
 require __DIR__ . '/lib.php';
 ezine_metodo('GET');
 $db = ezine_db();
@@ -22,6 +22,7 @@ $archivio = [
     'settings' => $righe('SELECT * FROM settings'),
     'draft' => $righe('SELECT * FROM drafts'),
     'publications' => $righe('SELECT * FROM publications ORDER BY issue_id'),
+    'deposito' => $righe('SELECT * FROM deposito ORDER BY id'),
 ];
 
 $tmp = tempnam(sys_get_temp_dir(), 'ezine');

@@ -161,14 +161,19 @@
 
   // ---------- articoli ----------
 
-  function renderImage(art) {
+  // sizes: misure note delle immagini ({percorso: [larghezza, altezza]}). Con
+  // width e height nel tag il browser riserva lo spazio giusto anche prima che
+  // il file arrivi: senza, una pagina misurata troppo presto risulta più corta.
+  function renderImage(art, sizes) {
     if (!art.image) return '';
+    const wh = sizes && sizes[art.image];
+    const dim = wh && wh[0] && wh[1] ? ` width="${Number(wh[0])}" height="${Number(wh[1])}"` : '';
     const legacy = !art.imageBaked && art.imageStyle === 'woodcut' ? 'img-woodcut'
                  : !art.imageBaked && art.imageStyle === 'bitmap' ? 'img-bitmap' : '';
     const cls = ['article-img', legacy, art.imageBaked ? 'img-baked' : ''].filter(Boolean).join(' ');
     const fl = art.imageFloat === 'left' || art.imageFloat === 'right' ? ` float-${art.imageFloat}` : '';
     const cap = art.imageCaption ? `<figcaption class="caption">${safe(art.imageCaption)}</figcaption>` : '';
-    return `<figure class="image-wrapper${fl}"><img class="${cls}" src="${esc(art.image)}" alt="${esc(art.imageCaption || 'illustrazione')}">${cap}</figure>`;
+    return `<figure class="image-wrapper${fl}"><img class="${cls}" src="${esc(art.image)}"${dim} alt="${esc(art.imageCaption || 'illustrazione')}">${cap}</figure>`;
   }
 
   function renderArticle(art, opts = {}) {
@@ -183,7 +188,7 @@
     }
     if (art.byline) h += `<div class="byline">${safe(art.byline)}</div>`;
 
-    const img = renderImage(art);
+    const img = renderImage(art, opts.sizes);
     const pos = art.imagePosition || 'top';
     const floated = art.imageFloat === 'left' || art.imageFloat === 'right';
     const align = fw && art.fwTextAlign ? ` style="text-align:${esc(art.fwTextAlign)}"` : '';
@@ -214,26 +219,39 @@
 
   // ---------- strumenti di modifica (solo nell'editor) ----------
 
-  function tools(loc, index, actions) {
-    const label = { edit: '✏️ Modifica', delete: '🗑️ Elimina', up: '⬆️', down: '⬇️', hide: '🙈 Nascondi',
-                    enable: '➕ Attiva', reset: '⟳ Default', add: '➕ Aggiungi', addFw: '➕ Aggiungi full-width' };
+  // Nome per esteso di ogni comando: si legge passando sopra e nella lettura
+  // vocale. opts.icon, fornita dall'editor, disegna le icone; senza restano i nomi.
+  const TOOL_LABEL = { edit: 'Modifica', delete: 'Elimina', up: 'Sposta su', down: 'Sposta giù', park: 'Metti da parte',
+                       hide: 'Nascondi', enable: 'Attiva', reset: 'Testo predefinito', add: 'Aggiungi', addFw: 'Aggiungi articolo a tutta larghezza' };
+  const TOOL_TEXT = ['edit', 'enable', 'add', 'addFw'];      // questi mostrano sempre anche il nome
+
+  function tools(loc, index, actions, o) {
     const idx = index == null ? '' : ` data-index="${index}"`;
-    return `<div class="ez-tools">${actions.map(a =>
-      `<button type="button" class="ez-btn" data-act="${a}" data-loc="${loc}"${idx}>${label[a] || a}</button>`).join('')}</div>`;
+    // uno <span>: dentro un <p> un <div> lo chiuderebbe, lasciando fuori i comandi
+    return `<span class="ez-tools">${actions.map(a => {
+      const label = TOOL_LABEL[a] || a, icon = o && o.icon ? o.icon(a) : '';
+      const inner = icon ? icon + (TOOL_TEXT.includes(a) ? `<span>${label}</span>` : '') : label;
+      return `<button type="button" class="ez-btn ez-${a}" data-act="${a}" data-loc="${loc}"${idx} title="${label}" aria-label="${label}">${inner}</button>`;
+    }).join('')}</span>`;
   }
 
   function isGhost(o, loc, index) {
     return o.ghost && o.ghost.loc === loc && (o.ghost.index == null || o.ghost.index === index);
   }
 
+  // Un elemento che si sta ancora scrivendo non esiste nel numero: niente
+  // comandi e niente trascinamento finché non viene aggiunto.
+  const isNew = (o, loc, index) => isGhost(o, loc, index) && !!o.ghost.isNew;
+
   function articleList(list, loc, o) {
     return list.map((art, i) => {
       const ghost = isGhost(o, loc, i) ? ' ez-ghost' : '';
-      const drag = o.editable ? ` draggable="true" data-loc="${loc}" data-index="${i}"` : '';
-      const acts = ['edit', 'delete'];
+      const usable = o.editable && !isNew(o, loc, i);
+      const drag = usable ? ` draggable="true" data-loc="${loc}" data-index="${i}"` : '';
+      const acts = ['edit', 'delete', 'park'];
       if (i > 0) acts.push('up');
-      if (i < list.length - 1) acts.push('down');
-      return `<article class="ez-item${ghost}"${drag}>${renderArticle(art)}${o.editable ? tools(loc, i, acts) : ''}</article>`;
+      if (i < list.length - 1 && !isNew(o, loc, i + 1)) acts.push('down');
+      return `<article class="ez-item${ghost}"${drag}>${renderArticle(art, { sizes: o.sizes })}${usable ? tools(loc, i, acts, o) : ''}</article>`;
     }).join('');
   }
 
@@ -241,9 +259,9 @@
     let h = `<div><h2>${title}</h2><div class="ez-drop" data-loc="${key}">`;
     d[key].forEach((item, i) => {
       const ghost = isGhost(o, key, i) ? ' ez-ghost' : '';
-      h += `<p class="ez-item${ghost}">${md(item.text)}${o.editable ? tools(key, i, ['edit', 'delete']) : ''}</p>`;
+      h += `<p class="ez-item${ghost}">${md(item.text)}${o.editable && !isNew(o, key, i) ? tools(key, i, ['edit', 'delete'], o) : ''}</p>`;
     });
-    if (o.editable) h += tools(key, null, ['add']);
+    if (o.editable) h += tools(key, null, ['add'], o);
     return h + '</div></div>';
   }
 
@@ -254,6 +272,13 @@
     const avail = hasLogo ? 600 : 690;
     const px = Math.max(26, Math.min(64, avail / (Math.max(text.length, 1) * 0.74)));
     return Math.round(px) + 'px';
+  }
+
+  // L'anno del copyright è quello della data di testata: rileggendo un numero
+  // vecchio non deve cambiare. Senza un anno nella data vale quello corrente.
+  function copyrightYear(d) {
+    const y = /(?:^|\D)((?:19|20)\d{2})(?!\d)/.exec(String(d.header.data || ''));
+    return y ? y[1] : String(new Date().getFullYear());
   }
 
   function renderHeader(d, m) {
@@ -272,15 +297,16 @@
         <span>${esc(h.data)}</span>
         <span>${esc(m.price)}</span>
       </div>
-      <div class="edition-info">${contact}<span>${esc(m.fullName)} © ${new Date().getFullYear()}</span></div>
+      <div class="edition-info">${contact}<span>${esc(m.fullName)} © ${copyrightYear(d)}</span></div>
     </div>`;
   }
 
   function renderFooter(d, m, o) {
-    let h = '<footer><div class="edition-info">';
-    h += `<span class="ez-item${isGhost(o, 'nextIssue') ? ' ez-ghost' : ''}">➤ PROSSIMO NUMERO: ${md(d.nextIssue)}${o.editable ? tools('nextIssue', null, ['edit', 'delete']) : ''}</span>`;
-    h += `<span class="ez-item${isGhost(o, 'rubric') ? ' ez-ghost' : ''}">➤ RUBRICA FISSA: ${md(d.fixedRubric)}${o.editable ? tools('rubric', null, ['edit', 'delete']) : ''}</span>`;
-    h += '</div>';
+    // le voci vuote si vedono solo nell'editor, dove servono per riempirle
+    const voce = (loc, titolo, testo) => (!testo && !o.editable ? '' :
+      `<span class="ez-item${isGhost(o, loc) ? ' ez-ghost' : ''}">➤ ${titolo}: ${md(testo)}${o.editable ? tools(loc, null, testo ? ['edit', 'delete'] : ['add'], o) : ''}</span>`);
+    const voci = voce('nextIssue', 'PROSSIMO NUMERO', d.nextIssue) + voce('rubric', 'RUBRICA FISSA', d.fixedRubric);
+    let h = '<footer>' + (voci ? `<div class="edition-info">${voci}</div>` : '');
     if (m.disclaimer) h += `<p>${esc(m.disclaimer.replace(/\{nome\}/g, m.fullName))}</p>`;
     return h + '</footer>';
   }
@@ -289,30 +315,35 @@
     let h = renderHeader(d, m);
 
     if (d.fullWidth) {
-      h += `<div class="full-width ez-item${isGhost(o, 'fullWidth') ? ' ez-ghost' : ''}">${renderArticle(d.fullWidth, { fullWidth: true })}${o.editable ? tools('fullWidth', null, ['edit', 'delete']) : ''}</div>`;
+      h += `<div class="full-width ez-item${isGhost(o, 'fullWidth') ? ' ez-ghost' : ''}">${renderArticle(d.fullWidth, { fullWidth: true, sizes: o.sizes })}${o.editable && !isNew(o, 'fullWidth') ? tools('fullWidth', null, ['edit', 'delete', 'park'], o) : ''}</div>`;
     } else if (o.editable) {
-      h += `<div class="full-width ez-empty"><em>(Nessun articolo full-width.)</em>${tools('fullWidth', null, ['addFw'])}</div>`;
+      h += `<div class="full-width ez-empty"><em>Nessun articolo a tutta larghezza</em>${tools('fullWidth', null, ['addFw'], o)}</div>`;
     }
 
     h += `<div class="columns-2"><div class="ez-drop" data-loc="colLeft">${articleList(d.colLeft, 'colLeft', o)}</div>`;
     h += `<div class="ez-drop" data-loc="colRight">${articleList(d.colRight, 'colRight', o)}</div></div>`;
 
     if (d.fakeAd.enabled) {
-      h += `<div class="fake-ad ez-item${d.fakeAd.colored ? ' fake-ad-colored' : ''}${isGhost(o, 'fakeAd') ? ' ez-ghost' : ''}">${md(d.fakeAd.text)}${o.editable ? tools('fakeAd', null, ['edit', 'hide']) : ''}</div>`;
+      h += `<div class="fake-ad ez-item${d.fakeAd.colored ? ' fake-ad-colored' : ''}${isGhost(o, 'fakeAd') ? ' ez-ghost' : ''}">${md(d.fakeAd.text)}${o.editable ? tools('fakeAd', null, ['edit', 'hide'], o) : ''}</div>`;
     } else if (o.editable) {
-      h += `<div class="fake-ad ez-empty"><em>Consiglio disabilitato</em>${tools('fakeAd', null, ['enable'])}</div>`;
+      h += `<div class="fake-ad ez-empty"><em>Consiglio nascosto</em>${tools('fakeAd', null, ['enable'], o)}</div>`;
     }
 
-    h += `<div class="feature-box ez-item${isGhost(o, 'straight') ? ' ez-ghost' : ''}"><h3>${esc(m.sections.straight)}</h3>`;
-    h += paragraphs(d.straightFromTheMan.text).map(p => `<p>${p}</p>`).join('');
-    if (o.editable) h += tools('straight', null, ['edit', 'reset']);
-    h += '</div><hr>';
-
-    h += '<div class="columns-3">';
-    h += listSection(d, 'roundup', esc(m.sections.roundup), o);
-    h += listSection(d, 'letters', esc(m.sections.letters), o);
-    h += listSection(d, 'fight', esc(m.sections.fight), o);
-    h += '</div>';
+    // Riquadro e colonne brevi: se sono vuoti non si stampa il solo titolo. Le
+    // colonne rimaste si dividono tutta la larghezza.
+    const riquadro = paragraphs(d.straightFromTheMan.text);
+    if (riquadro.length || o.editable) {
+      h += `<div class="feature-box ez-item${isGhost(o, 'straight') ? ' ez-ghost' : ''}"><h3>${esc(m.sections.straight)}</h3>`;
+      h += riquadro.map(p => `<p>${p}</p>`).join('');
+      if (o.editable) h += tools('straight', null, ['edit', 'reset'], o);
+      h += '</div>';
+    }
+    const brevi = ['roundup', 'letters', 'fight'].filter(k => o.editable || d[k].length);
+    if (brevi.length) {
+      h += `<hr><div class="columns-3" style="--n:${brevi.length}">`;
+      h += brevi.map(k => listSection(d, k, esc(m.sections[k]), o)).join('');
+      h += '</div>';
+    }
     return h;
   }
 
@@ -331,7 +362,9 @@
   /**
    * Rende un'uscita.
    *  opts.editable  mostra i comandi di modifica (solo editor)
-   *  opts.ghost     {loc, index} elemento in anteprima mentre lo si scrive
+   *  opts.ghost     {loc, index, isNew} elemento in anteprima mentre lo si scrive
+   *  opts.sizes     misure note delle immagini, vedi renderImage
+   *  opts.icon      disegna l'icona di un comando di modifica (solo editor)
    *  opts.bw        modalità fotocopia in bianco e nero
    *  opts.pagesOnly restituisce un array con l'HTML di ciascuna pagina
    */
@@ -488,8 +521,8 @@
   });
 
   // Il logo originale può pesare molto: nell'intestazione è alto 60px, quindi
-  // ne basta una versione a 120px.
-  async function logoUri(src) {
+  // ne basta una versione a 120px, o a 360px per la stampa (oltre 500 dpi).
+  async function logoUri(src, h) {
     try {
       // onload e non img.decode(): in una scheda non visibile decode() viene
       // rimandato a tempo indeterminato, e "Esporta" o "Pubblica" resterebbero
@@ -501,7 +534,8 @@
         i.onerror = () => { clearTimeout(t); ko(new Error('logo non leggibile')); };
         i.src = src;
       });
-      const h = 120, k = h / img.naturalHeight;
+      h = Math.min(h, img.naturalHeight);
+      const k = h / img.naturalHeight;
       const c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * k);
       c.height = h;
@@ -514,10 +548,10 @@
 
   // Sostituisce immagini caricate e logo con data URI: il file risultante si
   // apre ovunque, senza dipendere dal sito. Le immagini esterne restano link.
-  async function inlineAssets(html, mh) {
+  async function inlineAssets(html, mh, logoPx = 120) {
     const m = masthead(mh);
     if (m.logo && !/^data:/.test(m.logo)) {
-      const uri = await logoUri(m.logo);
+      const uri = await logoUri(m.logo, logoPx);
       html = html.split(`src="${esc(m.logo)}"`).join(uri ? `src="${uri}"` : 'src=""');
     }
     const locali = [...new Set((html.match(/src="(uploads\/[a-f0-9]{24}\.(?:png|jpg))"/g) || [])
@@ -538,6 +572,33 @@
     booklet: '@page { size: A4 landscape; margin: 0; }'
   };
 
+  // Lettura su schermi stretti: export e pagine pubblicate diventano una colonna
+  // sola, con caratteri leggibili e senza la riduzione all'A4. Vale solo a
+  // schermo: la stampa resta identica anche da telefono. Non sta in
+  // newspaper.css perché l'editor deve mostrare l'A4 anche su un telefono.
+  const READING_CSS = `
+@media screen and (max-width: 820px) {
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { padding: 0 !important; background: #fef9ef !important; }
+  .newspaper .page { width: auto; min-height: 0; margin: 0; padding: 20px 16px; border: none; box-shadow: none; overflow-wrap: break-word; }
+  .newspaper .page + .page { border-top: 4px double var(--ink); }
+  .newspaper .page-body { width: auto !important; zoom: 1 !important; }
+  .newspaper .title-wrapper { flex-wrap: wrap; gap: 6px 14px; }
+  .newspaper .title { white-space: normal; transform: none; font-size: clamp(1.8rem, 9.5vw, 3.2rem) !important; }
+  .newspaper .motto { font-size: 0.9rem; }
+  .newspaper .edition-info { flex-wrap: wrap; justify-content: center; gap: 0.2rem 1rem; font-size: 0.8rem; }
+  .newspaper .edition-info > span, .newspaper .edition-info > span:first-child, .newspaper .edition-info > span:last-child { flex: 0 1 auto; text-align: center; }
+  .newspaper .columns-2, .newspaper .columns-3 { grid-template-columns: 1fr; gap: 0.6rem; }
+  .newspaper .flow, .newspaper .fullwidth-columns { column-count: 1 !important; }
+  .newspaper p { font-size: 1rem; line-height: 1.5; text-align: left !important; }
+  .newspaper h2 { font-size: 1.35rem; line-height: 1.2; }
+  .newspaper h2.fw-title { font-size: clamp(1.6rem, 8vw, 2.6rem) !important; }
+  .newspaper .page-title { font-size: 1.6rem; }
+  .newspaper .kicker, .newspaper .byline, .newspaper .caption, .newspaper .fake-ad, .newspaper footer, .newspaper footer p { font-size: 0.82rem; }
+  .newspaper .running-head { font-size: 0.72rem; }
+  .newspaper .float-left, .newspaper .float-right { float: none; width: 100%; margin: 0.6rem 0; }
+}`;
+
   function shell(title, styles, body, extraHead = '') {
     return `<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -548,7 +609,7 @@
   async function exportDocument(content, mh, opts = {}) {
     const m = masthead(mh);
     const body = await inlineAssets(obfuscateEmails(render(content, m, { bw: opts.bw })), m);
-    const styles = (await css()) + '\n' + PAGE_RULE.normal + '\n@media print { body { padding: 0 !important; background: #fff !important; } }';
+    const styles = (await css()) + '\n' + PAGE_RULE.normal + READING_CSS + '\n@media print { body { padding: 0 !important; background: #fff !important; } }';
     return shell(opts.title || m.fullName, styles, body);
   }
 
@@ -559,13 +620,13 @@
       const b = renderBooklet(content, m, { bw: opts.bw });
       body = b.html;
       rule = PAGE_RULE.booklet;
-      banner = `<div class="ez-istruzioni">Libretto: ${b.pages} pagine${b.padded > b.pages ? ` + ${b.padded - b.pages} bianche` : ''} su ${b.sheets} fogli A4.
+      banner = `<div class="ez-istruzioni">Libretto: ${b.pages === 1 ? '1 pagina' : `${b.pages} pagine`}${b.padded > b.pages ? ` + ${b.padded - b.pages === 1 ? '1 bianca' : `${b.padded - b.pages} bianche`}` : ''} su ${b.sheets === 1 ? '1 foglio' : `${b.sheets} fogli`} A4.
         Stampa <b>fronte/retro</b> con rilegatura sul <b>lato corto</b>, piega i fogli a metà tutti insieme e pinza al centro.</div>`;
     } else {
       body = render(content, m, { bw: opts.bw });
       rule = PAGE_RULE.normal;
     }
-    body = await inlineAssets(body, m);
+    body = await inlineAssets(body, m, 360);
     const styles = (await css()) + '\n' + rule + `
       .ez-istruzioni { max-width: 297mm; margin: 0 auto 6mm; font: 14px/1.4 system-ui, sans-serif; background: #fff8d6; border: 1px solid #c9b45c; padding: 10px 14px; }
       @media print { .ez-istruzioni { display: none; } body { padding: 0 !important; background: #fff !important; } }`;

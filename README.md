@@ -6,6 +6,10 @@ Self-hosted e senza dipendenze: PHP + SQLite lato server, HTML/CSS/JS puro lato 
 
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 
+![L'editor: a sinistra il modulo, a destra l'anteprima A4](docs/editor.png)
+
+*Il giornale nelle immagini è inventato.*
+
 ---
 
 ## Indice
@@ -30,7 +34,10 @@ Self-hosted e senza dipendenze: PHP + SQLite lato server, HTML/CSS/JS puro lato 
 - **Pagine che stanno da sole nell'A4**: ogni pagina che sfora viene ridotta quanto basta (fino al 75%), e se non basta un pulsante sposta gli articoli in eccesso nella pagina successiva
 - Prima pagina classica (articolo a tutta larghezza, due colonne, riquadro, tre colonne di brevi, consiglio, piè di pagina) più **pagine interne** a 1–3 colonne, con il testo che scorre da una colonna all'altra
 - L'anteprima mostra ciò che stai scrivendo mentre lo scrivi, tratteggiato finché non lo aggiungi
+- **Il testo non si perde**: anche ciò che è ancora nel modulo fa parte della bozza e si ritrova ricaricando la pagina. Passando ad altro, le modifiche in corso vengono applicate (e si possono annullare); per un testo nuovo l'editor chiede cosa farne
 - Articoli spostabili trascinandoli, anche fra colonne e pagine diverse
+- **Articoli in attesa**: un pezzo pronto ma non per questo numero si mette da parte e si riprende quando serve
+- **Nuovo numero** vuoto, con la stessa struttura, copia di quello attuale o da un **modello** salvato
 - **Annulla e ripeti** (pulsanti o Ctrl+Z / Ctrl+Y) per ogni modifica al numero: articoli aggiunti, modificati, eliminati o spostati, pagine, testata, perfino "ricomincia dal contenuto di esempio" e l'apertura di un'altra uscita. I tasti battuti di seguito nello stesso campo contano come un passo solo. La cronologia resta nella scheda del browser: sopravvive al ricaricamento e sparisce chiudendola
 - Testo in **Markdown essenziale** (`**grassetto**`, `*corsivo*`, `[link](https://…)`, riga vuota = nuovo paragrafo), con barra dei comandi. L'HTML scritto a mano viene filtrato: restano solo i tag di formattazione
 - Testata configurabile dall'interfaccia: nome a due colori, motto, sottotitolo, contatto, prezzo, nota a piè di pagina, logo, titoli delle sezioni
@@ -38,18 +45,20 @@ Self-hosted e senza dipendenze: PHP + SQLite lato server, HTML/CSS/JS puro lato 
 **Immagini**
 - Caricamento dal computer, con **rimozione di tutti i metadati** (EXIF, posizione GPS, modello del dispositivo)
 - Tre retinature applicate ai pixel — mezzatinta, bitmap a diffusione dell'errore, xilografia a tratteggio — che restano identiche in fotocopia
+- Si caricano anche trascinandole o incollandole; quelle già caricate si riusano da una **libreria** con le miniature
 
 **Stampa ed esportazione**
 - Stampa A4, oppure **a libretto A5** con le pagine già nell'ordine giusto per piegare e pinzare
+- **Controllo prima della stampa**: testo che non entra nel foglio, pagine vuote, immagini esterne o che non si caricano, articoli con il solo titolo
 - Modalità bianco e nero ad alto contrasto, pensata per la fotocopiatrice
 - Esportazione in un unico file HTML autonomo, con stile, logo e immagini caricate incorporati
 
 **Archivio**
 - Ricerca nel testo degli articoli (lato server), con i risultati ordinati per numero di occorrenze; statistiche reali per uscita
 - Nuvola delle parole più frequenti: un clic su una parola mostra le uscite in cui ricorre, dalla più ricca di occorrenze
-- **Etichette** per le uscite (rubriche, temi): si scrivono direttamente nella tabella, un clic filtra l'archivio, e compaiono nell'indice del sito pubblico. Modificarle non rende "da aggiornare" un'uscita già pubblicata
+- **Etichette** per le uscite (rubriche, temi): si scrivono direttamente nell'elenco, un clic filtra l'archivio, e compaiono nell'indice del sito pubblico. Modificarle non rende "da aggiornare" un'uscita già pubblicata
 - **Cronologia delle versioni**: ogni aggiornamento conserva la versione precedente, ripristinabile
-- "Nuovo numero da questo": duplica un'uscita incrementando il numero
+- "Usa per un nuovo numero": duplica un'uscita incrementando il numero
 - Bozza di lavoro salvata sul server, non solo nel browser
 - Protezione dai conflitti: se un'uscita viene salvata da un'altra finestra, l'editor chiede prima di sovrascrivere
 - Backup completo in un .zip e ripristino non distruttivo; pulizia delle immagini non più usate
@@ -57,6 +66,7 @@ Self-hosted e senza dipendenze: PHP + SQLite lato server, HTML/CSS/JS puro lato 
 **Pubblicazione**
 - Le uscite scelte formano un **sito statico da scaricare** (indice, una pagina per uscita, feed RSS, robots.txt), da caricare su qualunque hosting statico o servizio onion. L'indice raggruppa le uscite anche per etichetta, e il feed riporta le etichette come categorie
 - **Anteprima del sito** prima di scaricarlo: indice, pagine e immagini esattamente come nello zip, dietro lo stesso login dell'editor
+- **Leggibili dal telefono**: sugli schermi stretti le pagine diventano una colonna sola con caratteri grandi; la stampa resta l'A4 originale
 - Pagine blindate: una Content-Security-Policy impedisce a chi legge di contattare qualunque sito terzo; niente script, niente referrer, date senza orario
 - Pagine leggere: le immagini diventano file separati (una sola copia per quelle ripetute, come il logo), le foto vengono ridotte per lo schermo e caricate solo quando servono
 - Indirizzi email protetti dai programmi che li raccolgono per lo spam, senza script: chi legge li vede e li copia normalmente
@@ -82,15 +92,30 @@ Self-hosted e senza dipendenze: PHP + SQLite lato server, HTML/CSS/JS puro lato 
    Senza questo passaggio i salvataggi falliscono con *"attempt to write a readonly database"*.
 3. **Attiva l'autenticazione** — vedi [Sicurezza](#sicurezza). Senza, chiunque conosca l'indirizzo può leggere e modificare tutto.
 4. Apri `index.html`. Il database viene creato da solo alla prima richiesta, e si aggiorna da solo quando aggiorni il codice.
-5. Apri **⚙️ Impostazioni della testata** e dai un nome alla tua ezine.
+5. Apri la scheda **Testata** e dai un nome alla tua ezine.
 
 ## Uso
 
-**Editor** (`index.html`). Scegli una destinazione, scrivi, e l'anteprima ti mostra il risultato tratteggiato mentre digiti; "Aggiungi" lo inserisce. I pulsanti sugli elementi dell'anteprima servono per modificarli, eliminarli o spostarli; gli articoli si spostano anche trascinandoli. Le pagine interne si aggiungono dal pannello **📄 Pagine**.
+**Editor** (`index.html`). I comandi sono divisi in sei schede: Scrivi, In attesa, Pagine, Numero, Stampa, Testata. In **Scrivi** scegli dove va il pezzo e scrivi: l'anteprima ti mostra il risultato tratteggiato mentre digiti, "Aggiungi" lo inserisce. I pulsanti sugli elementi dell'anteprima servono per modificarli (anche con un doppio clic), eliminarli, metterli da parte o spostarli; gli articoli si spostano anche trascinandoli.
 
-"Salva come nuova uscita" archivia il numero e collega l'editor all'uscita: da lì in poi "Aggiorna" salva le modifiche senza creare doppioni. "Nuovo numero da questo" riparte dal numero corrente con il numero successivo.
+"Archivia" salva il numero nell'archivio: la prima volta crea l'uscita, da lì in poi la aggiorna senza creare doppioni. "Nuovo numero" propone da che cosa partire e porta avanti numero e data; se il numero attuale ha modifiche non archiviate, lo dice prima.
 
-**Archivio** (`archivio.php`). Cerca per titolo o nel testo, apri un'uscita, modificala, duplicala, consulta la sua cronologia, stampala o eliminala. In fondo alla pagina ci sono backup, ripristino e pulizia delle immagini.
+| Tasti | Azione |
+|---|---|
+| Ctrl+S | Archivia |
+| Ctrl+P | Stampa il giornale |
+| Ctrl+Invio, nel modulo | Aggiunge o aggiorna |
+| Ctrl+Z / Ctrl+Y, fuori dai campi di testo | Annulla / ripete |
+
+![Gli articoli in attesa](docs/in-attesa.png)
+
+**Archivio** (`archivio.php`). Cerca per titolo o nel testo, leggi o modifica un'uscita; nel menu "⋯" ci sono pubblicazione, stampa, cronologia, duplicazione ed eliminazione. In fondo alla pagina ci sono il sito pubblico, backup, ripristino e pulizia delle immagini.
+
+![L'archivio](docs/archivio.png)
+
+**Dal telefono.** L'editor mostra una parte alla volta, "Scrivi" o "Anteprima". A destra, una pagina pubblicata come la vede chi legge.
+
+![Editor, anteprima e lettura da telefono](docs/telefono.png)
 
 Le uscite archiviate conservano la testata con cui sono state salvate: cambiare il nome o il motto in seguito non altera i numeri già usciti.
 
@@ -110,7 +135,7 @@ Se una pagina non entra nemmeno al 75%, il pannello lo segnala con un pulsante *
 
 **Stampa A4** produce un foglio per pagina.
 
-**Stampa a libretto A5** riduce ogni pagina in A5 e le dispone due per facciata nell'ordine per la rilegatura a punto metallico (con 8 pagine: [8|1] [2|7] [6|3] [4|5]), aggiungendo pagine bianche fino a un multiplo di quattro. Stampa fronte/retro con rilegatura sul **lato corto**, piega i fogli a metà tutti insieme e pinza al centro. Qui il contenuto che eccede la pagina verrebbe tagliato: con l'adattamento attivo e le segnalazioni risolte non succede.
+**Stampa a libretto A5** riduce ogni pagina in A5 e le dispone due per facciata nell'ordine per la rilegatura a punto metallico (con 8 pagine: [8|1] [2|7] [6|3] [4|5]), aggiungendo pagine bianche fino a un multiplo di quattro. Stampa fronte/retro con rilegatura sul **lato corto**, piega i fogli a metà tutti insieme e pinza al centro. Qui il contenuto che eccede la pagina verrebbe tagliato: con l'adattamento attivo e le segnalazioni risolte non succede, e se manca qualcosa l'editor avvisa prima di stampare.
 
 **Bianco e nero ad alto contrasto** porta tutto a nero su bianco ed elimina i fondini, che in fotocopia diventano grigi sporchi.
 
@@ -118,11 +143,11 @@ Se una pagina non entra nemmeno al 75%, il pannello lo segnala con un pulsante *
 
 Ogni "Aggiorna" salva la versione che sta per essere sostituita: ne restano fino a 30 per uscita. Anche il ripristino di una versione salva prima quella attuale, quindi si può sempre tornare indietro.
 
-Il backup è un unico .zip con uscite, cronologia, pubblicazioni, impostazioni della testata, bozza e immagini. Il ripristino aggiunge senza cancellare: le uscite già presenti vengono saltate, quindi ripristinare due volte lo stesso file non crea doppioni. Le impostazioni della testata vengono sostituite solo se lo chiedi. Il file caricato viene trattato come non affidabile: si accettano solo nomi di file attesi e ogni immagine viene ricodificata come un normale caricamento.
+Il backup è un unico .zip con uscite, cronologia, pubblicazioni, articoli in attesa, modelli, impostazioni della testata, bozza e immagini. Il ripristino aggiunge senza cancellare: le uscite già presenti vengono saltate, quindi ripristinare due volte lo stesso file non crea doppioni. Le impostazioni della testata vengono sostituite solo se lo chiedi. Il file caricato viene trattato come non affidabile: si accettano solo nomi di file attesi e ogni immagine viene ricodificata come un normale caricamento.
 
 ## Pubblicazione per i lettori
 
-Il server su cui gira l'editor **non serve mai** le pagine pubblicate: le prepara soltanto. Dall'archivio, "🌐 Pubblica" salva un'istantanea autonoma di un'uscita; "Scarica il sito (.zip)" produce il sito completo da caricare altrove. Questo tiene separati il luogo dove lavori e quello dove leggono gli altri: l'indirizzo dell'hosting rivela chi lo gestisce, e il server dell'editor sta spesso su una connessione personale.
+Il server su cui gira l'editor **non serve mai** le pagine pubblicate: le prepara soltanto. Dall'archivio, "Pubblica nel sito" salva un'istantanea autonoma di un'uscita; "Scarica il sito (.zip)" produce il sito completo da caricare altrove. Questo tiene separati il luogo dove lavori e quello dove leggono gli altri: l'indirizzo dell'hosting rivela chi lo gestisce, e il server dell'editor sta spesso su una connessione personale.
 
 Il pacchetto contiene:
 - `index.html`, con l'elenco delle uscite pubblicate;
@@ -139,7 +164,7 @@ Ogni pagina porta una Content-Security-Policy (`default-src 'none'; img-src 'sel
 
 **Feed RSS.** La descrizione di ogni uscita si ricava dalla pagina effettivamente pubblicata, non dall'uscita in archivio, che può essere cambiata dopo: è ciò che i lettori trovano online. Contiene la data di testata, l'elenco dei titoli degli articoli (non le intestazioni delle rubriche) e circa 300 caratteri dell'articolo principale, troncati su una parola. È volutamente solo testo: i lettori di feed non applicano la Content-Security-Policy, quindi con l'HTML completo scaricherebbero le immagini, a volte tramite server intermedi, e mostrerebbero i frammenti che proteggono gli indirizzi email. Per lo stesso motivo gli indirizzi email vengono sostituiti con `[indirizzo email]`.
 
-Se modifichi un'uscita dopo averla pubblicata, l'archivio la segna "da aggiornare" finché non la ripubblichi. Ritirarla la toglie dal pacchetto successivo; le copie già caricate online vanno aggiornate a mano.
+Se modifichi un'uscita dopo averla pubblicata, l'archivio la segna "da ripubblicare" finché non la ripubblichi. Ritirarla la toglie dal pacchetto successivo; le copie già caricate online vanno aggiornate a mano.
 
 Queste protezioni riguardano chi legge. Chi ospita i file vede comunque gli indirizzi dei visitatori.
 
@@ -170,6 +195,8 @@ bantime  = 1h
 
 poi `sudo fail2ban-client reload`. Il filtro conta anche le richieste ai file vietati (database, `.htpasswd`), tipiche di chi cerca falle.
 
+**Richieste da altri siti.** Con Basic Auth il browser allega le credenziali anche alle richieste che partono da una pagina di un altro sito aperta nello stesso browser. Per questo ogni endpoint che modifica qualcosa accetta solo richieste nate dall'editor: controlla `Sec-Fetch-Site` e `Origin`, e pretende JSON con il suo `Content-Type`, che un modulo HTML non può inviare. Se metti un proxy davanti ad Apache, deve passare l'header `Host` originale.
+
 **HTML nei testi.** I campi di testo accettano un po' di HTML, perché i contenuti scritti prima del Markdown usano `<strong>` ed `<em>`. Il motore di impaginazione lo filtra ovunque (editor, archivio, stampa, export e pagine pubblicate): restano solo i tag di formattazione (`strong`, `b`, `em`, `i`, `u`, `s`, `mark`, `small`, `sub`, `sup`, `code`, `br`) senza attributi, più i link `http(s)` e `mailto`. `script`, `style`, `iframe`, `svg` e simili spariscono con tutto il loro contenuto; gli altri tag spariscono lasciando il testo, e ogni `<` rimasto diventa un'entità, così nessun tag può ricomporsi da frammenti. Ricerca, nuvola e statistiche ignorano lo stesso testo nascosto. Conta anche se l'editor è dietro login: un testo incollato da fuori o un backup ripristinato non possono eseguire codice nel browser di chi lavora all'ezine o di chi legge.
 
 Già inclusi e attivi anche senza `.htaccess.example`:
@@ -182,11 +209,12 @@ Già inclusi e attivi anche senza `.htaccess.example`:
 bash tests/run.sh
 ```
 
-Esegue tutti i test su una **copia temporanea** dell'app, con un database vuoto e un server PHP di prova: il sito, il suo database e le immagini caricate non vengono mai toccati, e la copia viene eliminata alla fine. Esce con codice 0 se è tutto superato.
+Esegue tutti i test su una **copia temporanea** dell'app, con un database vuoto e un server PHP di prova: il sito, il suo database e le immagini caricate non vengono mai toccati, e la copia viene eliminata alla fine. Esce con codice 0 se è tutto superato. Le parti girano insieme, ognuna con la sua copia: in tutto una ventina di secondi.
 
-- `tests/api_test.php` verifica il backend via HTTP: migrazioni, uscite e statistiche, etichette, cronologia e conflitti, ricerca con occorrenze e parole intere, bozza e impostazioni, rimozione dei metadati dalle immagini (con un JPEG che contiene davvero coordinate GPS), pulizia, pubblicazione, pacchetto del sito e feed, anteprima del sito, backup e ripristino, compresi backup ostili e zip-slip.
+- `tests/api_test.php` verifica il backend via HTTP: migrazioni, richieste da altri siti, articoli in attesa e modelli, libreria delle immagini, uscite e statistiche, etichette, cronologia e conflitti, ricerca con occorrenze e parole intere, bozza e impostazioni, rimozione dei metadati dalle immagini (con un JPEG che contiene davvero coordinate GPS), pulizia, pubblicazione, pacchetto del sito e feed, anteprima del sito, backup e ripristino, compresi backup ostili e zip-slip.
 - `tests/render_test.mjs` verifica il motore di impaginazione con Node: Markdown, normalizzazione, testata, pagine, immagini, adattamento all'A4, protezione degli indirizzi email, ordine del libretto, filtro dell'HTML in ogni campo di testo. Se Node manca viene saltato.
 - `tests/history_test.mjs` verifica annulla e ripeti, sempre con Node: passi, limite della cronologia, modifiche che non cambiano nulla, tasti raggruppati, ritorno all'uscita aperta prima, conservazione e ripresa della cronologia.
+- `tests/editor_test.mjs` usa editor e archivio in un Chromium senza finestra, comandato direttamente e senza dipendenze: testo che non deve andare perso, archiviazione e conflitti, scala delle pagine con foto, articoli in attesa, modelli, avvisi di stampa, vista da telefono. Se Chromium manca viene saltato.
 
 Il server di prova gira apposta in un fuso orario lontano da UTC, così un errore legato all'ora locale non passa inosservato. Servono le estensioni PHP dell'app più `exif`, usata per controllare i metadati.
 
@@ -202,14 +230,15 @@ Controlla autenticazione, file che non devono mai essere serviti (database, `.ht
 
 | Percorso | Ruolo |
 |---|---|
-| `index.html` | Editor: pannello di controllo e anteprima A4 |
-| `archivio.php` | Archivio: elenco, ricerca, cronologia, backup |
+| `index.html`, `assets/editor.js`, `assets/editor.css` | Editor: schede dei comandi e anteprima A4 |
+| `archivio.php`, `assets/archivio.js`, `assets/archivio.css` | Archivio: elenco, ricerca, cronologia, backup |
+| `assets/ui.js`, `assets/ui.css` | Elementi comuni: icone, avvisi, finestre di scelta |
 | `assets/render.js` | Unico motore di impaginazione, usato da editor, archivio, esportazione e stampa |
 | `assets/newspaper.css` | Aspetto del giornale, stampa normale, libretto, bianco e nero |
 | `assets/images.js` | Preparazione delle immagini nel browser e retinature |
 | `assets/history.js` | Annulla e ripeti dell'editor |
 | `api/lib.php` | Funzioni condivise: database, migrazioni automatiche, testo, statistiche, immagini |
-| `api/*.php` | Endpoint JSON: uscite, etichette, ricerca, parole chiave, revisioni, bozza, impostazioni, immagini, backup, pubblicazione e anteprima del sito |
+| `api/*.php` | Endpoint JSON: uscite, etichette, ricerca, parole chiave, revisioni, bozza, articoli in attesa e modelli, impostazioni, immagini e miniature, backup, pubblicazione e anteprima del sito |
 | `uploads/` | Immagini caricate |
 | `tests/` | Test automatici (non raggiungibili via web) |
 
