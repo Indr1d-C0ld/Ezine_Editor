@@ -104,18 +104,21 @@
 .newspaper .float-right { float: right; margin: 0.3rem 0 0.4rem 0.8rem; width: 45%; }
 .newspaper .clearfix::after { content: ""; display: table; clear: both; }
 .newspaper .caption { font-size: 0.65rem; font-style: italic; text-align: center; margin-top: 0.2rem; color: #444; }
-/* stili storici, applicati con filtri CSS: restano per le immagini esterne,
-   che non si possono rielaborare. Le immagini caricate vengono invece
-   retinate direttamente sui pixel (vedi assets/images.js). */
+/* stili applicati con filtri CSS: solo un'approssimazione, per le immagini
+   esterne, che non si possono rielaborare. Alle immagini caricate lo stile si
+   applica invece direttamente sui pixel (vedi assets/images.js). */
 .newspaper .img-woodcut { filter: grayscale(1) contrast(300%) brightness(90%); image-rendering: crisp-edges; }
 .newspaper .img-bitmap { filter: grayscale(1) contrast(200%) brightness(80%); image-rendering: pixelated; }
+.newspaper .img-contrast { filter: grayscale(1) contrast(1.8); }
+.newspaper .img-xerox { filter: grayscale(1) contrast(6); }
 .newspaper .img-baked { image-rendering: pixelated; }
+.newspaper .img-baked.img-gray { image-rendering: auto; }
 
 /* ---------- modalità fotocopia (bianco e nero) ---------- */
 .newspaper.bw, .newspaper.bw * { color: #000 !important; border-color: #000 !important; text-shadow: none !important; box-shadow: none !important; }
 .newspaper.bw .page, .newspaper.bw .feature-box, .newspaper.bw .fake-ad { background: #fff !important; }
 .newspaper.bw .feature-box h3 { background: #000 !important; color: #fff !important; }
-.newspaper.bw .article-img:not(.img-baked), .newspaper.bw .header-logo { filter: grayscale(1) contrast(1.35); }
+.newspaper.bw .article-img:not(.img-baked):not(.img-contrast):not(.img-xerox), .newspaper.bw .header-logo { filter: grayscale(1) contrast(1.35); }
 
 /* ---------- stampa normale ---------- */
 @media print {

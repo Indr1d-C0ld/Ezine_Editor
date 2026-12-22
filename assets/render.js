@@ -168,9 +168,11 @@
     if (!art.image) return '';
     const wh = sizes && sizes[art.image];
     const dim = wh && wh[0] && wh[1] ? ` width="${Number(wh[0])}" height="${Number(wh[1])}"` : '';
-    const legacy = !art.imageBaked && art.imageStyle === 'woodcut' ? 'img-woodcut'
-                 : !art.imageBaked && art.imageStyle === 'bitmap' ? 'img-bitmap' : '';
-    const cls = ['article-img', legacy, art.imageBaked ? 'img-baked' : ''].filter(Boolean).join(' ');
+    const legacy = art.imageBaked ? '' : { woodcut: 'img-woodcut', bitmap: 'img-bitmap', dither: 'img-bitmap',
+                                           contrast: 'img-contrast', xerox: 'img-xerox' }[art.imageStyle] || '';
+    // "Bianco e nero contrastato" ha toni di grigio: niente pixel netti come nei retini
+    const baked = !art.imageBaked ? '' : art.imageStyle === 'contrast' ? 'img-baked img-gray' : 'img-baked';
+    const cls = ['article-img', legacy, baked].filter(Boolean).join(' ');
     const fl = art.imageFloat === 'left' || art.imageFloat === 'right' ? ` float-${art.imageFloat}` : '';
     const cap = art.imageCaption ? `<figcaption class="caption">${safe(art.imageCaption)}</figcaption>` : '';
     return `<figure class="image-wrapper${fl}"><img class="${cls}" src="${esc(art.image)}"${dim} alt="${esc(art.imageCaption || 'illustrazione')}">${cap}</figure>`;

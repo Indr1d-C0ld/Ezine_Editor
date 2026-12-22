@@ -403,7 +403,7 @@
     $('imageThumbBox').hidden = !local;
     if (local) {
       $('imageThumb').src = formImage.image;
-      $('imageInfo').textContent = formImage.imageBaked ? 'Retinata sui pixel, pronta per la fotocopia.' : 'Caricata, senza metadati.';
+      $('imageInfo').textContent = formImage.imageBaked ? 'Stile applicato ai pixel: resta uguale in stampa e in fotocopia.' : 'Caricata, senza metadati.';
     }
     $('imageOptions').hidden = !local && !external;
     $('externalWarn').hidden = !/^https?:\/\//i.test(external);
@@ -424,13 +424,13 @@
       if (style === 'normal') {
         formImage.image = formImage.imageOriginal; formImage.imageBaked = false;
       } else {
-        setBusy(true, 'Retinatura in corso…');
+        setBusy(true, 'Applico lo stile…');
         try {
           const up = await EzineImages.upload(await EzineImages.stylize(formImage.imageOriginal, style), style);
           sizes[up.url] = [up.width, up.height];
           if (gen === formGen) { formImage.image = up.url; formImage.imageBaked = true; }
         } catch (e) {
-          fail('Retinatura non riuscita', e);
+          fail('Stile non applicato', e);
           if (gen === formGen) {
             $('imageStyle').value = 'normal';
             formImage.image = formImage.imageOriginal; formImage.imageBaked = false;

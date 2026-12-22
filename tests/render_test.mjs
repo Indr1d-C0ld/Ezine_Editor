@@ -121,6 +121,8 @@ verifica('immagine in fondo dopo il testo', art({ imagePosition: 'bottom' }).ind
 const mezzo = art({ imagePosition: 'middle' });
 verifica('immagine in mezzo fra due paragrafi', mezzo.indexOf('<p') < mezzo.indexOf('<figure') && mezzo.indexOf('<figure') < mezzo.lastIndexOf('<p'));
 verifica('le immagini retinate non ricevono filtri CSS', art({ imageBaked: true, imageStyle: 'woodcut' }).includes('img-baked') && !art({ imageBaked: true, imageStyle: 'woodcut' }).includes('img-woodcut'));
+verifica('il bianco e nero contrastato è una foto: niente pixel netti', art({ imageBaked: true, imageStyle: 'contrast' }).includes('img-baked img-gray') && !art({ imageBaked: true, imageStyle: 'xerox' }).includes('img-gray'));
+verifica('un\'immagine esterna in stile fotocopia ha il filtro più vicino', art({ image: 'https://a.it/x.jpg', imageStyle: 'xerox' }).includes('img-xerox') && art({ image: 'https://a.it/x.jpg', imageStyle: 'dither' }).includes('img-bitmap'));
 verifica('le immagini esterne mantengono i filtri storici', art({ image: 'https://a.it/x.jpg', imageStyle: 'woodcut' }).includes('img-woodcut'));
 verifica('le virgolette nel percorso dell\'immagine vengono neutralizzate', !E.renderArticle({ text: 'x', image: 'a.jpg" onerror="alert(1)' }).includes('" onerror="'));
 

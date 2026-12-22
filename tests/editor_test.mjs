@@ -191,6 +191,43 @@ await js(`$('tab-write').click(); $('imageLibrary').click()`);
 verifica('la libreria propone la foto già caricata', await finche(`document.querySelectorAll('.gallery button').length === 1`));
 await js(`document.querySelector('.gallery button').click()`); await attendi(200);
 verifica('...e la mette nel modulo', await js(`return !$('imageThumbBox').hidden && $('imageThumb').src.includes('uploads/')`));
+
+// Gli stili: si scelgono dal menu e si controllano i pixel del file salvato dal server.
+const PIXEL = `
+  window.pixel = async src => {
+    const i = new Image(); i.src = src; await i.decode();
+    const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data, h = new Uint32Array(256); let colore = 0;
+    for (let k = 0; k < d.length; k += 4) { h[d[k]]++; colore = Math.max(colore, Math.abs(d[k] - d[k + 1]), Math.abs(d[k] - d[k + 2])); }
+    const n = d.length / 4, quota = (a, b) => h.slice(a, b).reduce((x, y) => x + y, 0) / n;
+    return { colore, toni: h.filter(x => x).length, neri: quota(0, 40), bianchi: quota(216, 256), larga: c.width };
+  };`;
+const originale = await js(`return $('imageThumb').getAttribute('src')`);
+const conStile = async stile => {
+  await js(PIXEL + `scrivi('imageStyle', '${stile}')`);
+  await finche(`!$('imageStyle').disabled && $('imageThumb').getAttribute('src') !== '${originale}'`);
+  const src = await js(`return $('imageThumb').getAttribute('src')`);
+  return { src, ...await js(`return pixel('${src}')`) };
+};
+const normale = await js(PIXEL + `return pixel('${originale}')`);
+const contrasto = await conStile('contrast');
+verifica('“Bianco e nero contrastato” toglie il colore e tiene i grigi', normale.colore > 100 && contrasto.colore <= 2 && contrasto.toni > 60, contrasto);
+verifica('...con neri e bianchi più decisi, alla stessa definizione', contrasto.neri + contrasto.bianchi > 0.3 && contrasto.larga === normale.larga && contrasto.src.endsWith('.jpg'), { normale, contrasto });
+const copia = await conStile('xerox');
+verifica('“Fotocopia” lascia solo nero e bianco', copia.toni === 2 && copia.neri > 0.1 && copia.bianchi > 0.1 && copia.src.endsWith('.png'), copia);
+verifica('...ed è ripetibile: stessa foto, stesso risultato', await js(`
+  const t = async () => { const b = await EzineImages.stylize('${originale}', 'xerox'); return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))].join(); };
+  return await t() === await t()`));
+verifica('foto bianche, nere o minuscole non danno problemi', await js(`
+  for (const [w, h, col] of [[1, 1, '#777'], [3, 200, '#000'], [120, 80, '#fff'], [120, 80, '#808080']]) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, w, h);
+    for (const s of ['contrast', 'xerox']) {
+      const p = await pixel(URL.createObjectURL(await EzineImages.stylize(c.toDataURL(), s)));
+      if (p.larga !== w || (col === '#fff' && p.bianchi < 0.95) || (col === '#000' && p.neri < 0.95)) return false;
+    }
+  } return true`));
+await js(`scrivi('imageStyle', 'normal')`); await attendi(150);
+verifica('tornando a “Normale” ricompare l\'originale', await js(`return $('imageThumb').getAttribute('src')`) === originale);
 await js(`$('imageClear').click()`); await attendi(150);
 
 // ===================================================================

@@ -1,6 +1,6 @@
 # 📰 Ezine Editor
 
-**Editor e archivio per una ezine personale in stile giornale** — componi numeri di più pagine con anteprima A4 reale, carica immagini ripulite dai metadati e retinate per la fotocopia, stampa a libretto, archivia con cronologia delle versioni e pubblica un sito statico da caricare dove vuoi.
+**Editor e archivio per una ezine personale in stile giornale** — componi numeri di più pagine con anteprima A4 reale, carica immagini ripulite dai metadati e trasformate per la fotocopia, stampa a libretto, archivia con cronologia delle versioni e pubblica un sito statico da caricare dove vuoi.
 
 Self-hosted e senza dipendenze: PHP + SQLite lato server, HTML/CSS/JS puro lato client. Nessun framework, nessun build step, nessun servizio esterno, nessun font o script caricato da altri siti.
 
@@ -44,7 +44,7 @@ Self-hosted e senza dipendenze: PHP + SQLite lato server, HTML/CSS/JS puro lato 
 
 **Immagini**
 - Caricamento dal computer, con **rimozione di tutti i metadati** (EXIF, posizione GPS, modello del dispositivo)
-- Tre retinature applicate ai pixel — mezzatinta, bitmap a diffusione dell'errore, xilografia a tratteggio — che restano identiche in fotocopia
+- **Cinque stili applicati ai pixel**, foto per foto — bianco e nero contrastato, fotocopia col toner sporco, mezzatinta, bitmap a diffusione dell'errore, xilografia a tratteggio — che restano identici in stampa e in fotocopia
 - Si caricano anche trascinandole o incollandole; quelle già caricate si riusano da una **libreria** con le miniature
 
 **Stampa ed esportazione**
@@ -125,7 +125,20 @@ Le foto scattate col telefono contengono spesso la posizione esatta di scatto. L
 
 È ancora possibile indicare l'indirizzo di un'immagine esterna, ma l'editor lo sconsiglia: chi apre il giornale contatta quel sito, che ne vede l'indirizzo IP, e se il file viene rimosso sparisce anche dal numero. Le immagini esterne restano link anche nel file esportato.
 
-Le retinature lavorano sui pixel, non con filtri CSS: per questo l'effetto sopravvive all'esportazione, alla stampa e alla fotocopia. L'originale ripulito viene conservato, così puoi cambiare stile in seguito.
+![La stessa foto, inventata, nei sei stili](docs/stili.png)
+
+**Stili.** Con una foto nel modulo compare il menu "Stile", che vale per quella foto sola:
+
+| Stile | Effetto | Adatto a |
+|---|---|---|
+| Normale | la fotografia com'è | stampa a colori, schermo |
+| Bianco e nero contrastato | toni di grigio con neri e bianchi decisi; i livelli si regolano da soli, anche su foto buie o spente | ritratti, stampa laser |
+| Fotocopia | solo nero e bianco: bordi esaltati, chiari bruciati, neri pieni bucati qua e là, puntini di toner | manifesti, copertine |
+| Mezzatinta | punti neri su griglia a 45°, come nei vecchi quotidiani | foto ricche di sfumature |
+| Bitmap | diffusione dell'errore: puntini fitti e irregolari | dettagli fini |
+| Xilografia | righe ondulate, spesse nelle ombre e sottili nelle luci | paesaggi, illustrazioni |
+
+Lavorano sui pixel, non con filtri CSS: per questo l'effetto sopravvive all'esportazione, alla stampa e alla fotocopia. L'originale ripulito viene conservato, così puoi cambiare stile in seguito. A un'immagine esterna, che l'editor non può rielaborare, si applica solo un filtro a schermo che si avvicina allo stile scelto; la mezzatinta lì non ha effetto.
 
 ## Stampa e fotocopia
 
@@ -156,7 +169,7 @@ Il pacchetto contiene:
 - `feed.xml`, se nell'archivio indichi l'indirizzo pubblico del sito. Ogni uscita ha una descrizione in solo testo: data di testata, titoli degli articoli e le prime righe dell'articolo principale;
 - `robots.txt` e `LEGGIMI.txt`.
 
-Le istantanee salvate hanno le immagini incorporate; nel pacchetto vengono estratte in `img/`, con un nome derivato dal contenuto, così un'immagine presente in più uscite si scarica una volta sola. Una pagina passa così da centinaia di KB a una decina, e il testo compare subito anche su una connessione lenta come quella di un servizio onion. Le fotografie oltre i 1600 px vengono ridotte per lo schermo e ricompresse, solo se il file risulta davvero più leggero. I PNG retinati restano invece identici, pixel per pixel, perché ricampionarli rovinerebbe il retino. Le immagini degli articoli dichiarano le proprie dimensioni, così la pagina non salta mentre arrivano, e si caricano solo quando entrano in vista. Quelle minuscole restano incorporate, perché un file in più costerebbe più di loro.
+Le istantanee salvate hanno le immagini incorporate; nel pacchetto vengono estratte in `img/`, con un nome derivato dal contenuto, così un'immagine presente in più uscite si scarica una volta sola. Una pagina passa così da centinaia di KB a una decina, e il testo compare subito anche su una connessione lenta come quella di un servizio onion. Le fotografie oltre i 1600 px vengono ridotte per lo schermo e ricompresse, solo se il file risulta davvero più leggero. I PNG in puro nero e bianco restano invece identici, pixel per pixel, perché ricampionarli rovinerebbe il retino. Le immagini degli articoli dichiarano le proprie dimensioni, così la pagina non salta mentre arrivano, e si caricano solo quando entrano in vista. Quelle minuscole restano incorporate, perché un file in più costerebbe più di loro.
 
 Ogni pagina porta una Content-Security-Policy (`default-src 'none'; img-src 'self' data:`) che ammette solo le immagini del sito stesso e impedisce al browser di chi legge qualunque richiesta esterna. Un'immagine esterna rimasta in un articolo non viene caricata, e l'archivio avvisa prima di pubblicare. Le immagini del sito si vedono anche aprendo le pagine direttamente dal disco: verificato con Chromium e Firefox. Niente script, `no-referrer`, e di base `noindex` per i motori di ricerca, disattivabile. Le date del feed sono arrotondate al giorno e i file nello zip hanno una data fissa, in UTC: un orario preciso direbbe quando lavora la redazione e in quale fuso orario vive.
 
@@ -214,7 +227,7 @@ Esegue tutti i test su una **copia temporanea** dell'app, con un database vuoto 
 - `tests/api_test.php` verifica il backend via HTTP: migrazioni, richieste da altri siti, articoli in attesa e modelli, libreria delle immagini, uscite e statistiche, etichette, cronologia e conflitti, ricerca con occorrenze e parole intere, bozza e impostazioni, rimozione dei metadati dalle immagini (con un JPEG che contiene davvero coordinate GPS), pulizia, pubblicazione, pacchetto del sito e feed, anteprima del sito, backup e ripristino, compresi backup ostili e zip-slip.
 - `tests/render_test.mjs` verifica il motore di impaginazione con Node: Markdown, normalizzazione, testata, pagine, immagini, adattamento all'A4, protezione degli indirizzi email, ordine del libretto, filtro dell'HTML in ogni campo di testo. Se Node manca viene saltato.
 - `tests/history_test.mjs` verifica annulla e ripeti, sempre con Node: passi, limite della cronologia, modifiche che non cambiano nulla, tasti raggruppati, ritorno all'uscita aperta prima, conservazione e ripresa della cronologia.
-- `tests/editor_test.mjs` usa editor e archivio in un Chromium senza finestra, comandato direttamente e senza dipendenze: testo che non deve andare perso, archiviazione e conflitti, scala delle pagine con foto, articoli in attesa, modelli, avvisi di stampa, vista da telefono. Se Chromium manca viene saltato.
+- `tests/editor_test.mjs` usa editor e archivio in un Chromium senza finestra, comandato direttamente e senza dipendenze: testo che non deve andare perso, archiviazione e conflitti, scala delle pagine con foto, stili delle foto controllati sui pixel, articoli in attesa, modelli, avvisi di stampa, vista da telefono. Se Chromium manca viene saltato.
 
 Il server di prova gira apposta in un fuso orario lontano da UTC, così un errore legato all'ora locale non passa inosservato. Servono le estensioni PHP dell'app più `exif`, usata per controllare i metadati.
 
@@ -235,7 +248,7 @@ Controlla autenticazione, file che non devono mai essere serviti (database, `.ht
 | `assets/ui.js`, `assets/ui.css` | Elementi comuni: icone, avvisi, finestre di scelta |
 | `assets/render.js` | Unico motore di impaginazione, usato da editor, archivio, esportazione e stampa |
 | `assets/newspaper.css` | Aspetto del giornale, stampa normale, libretto, bianco e nero |
-| `assets/images.js` | Preparazione delle immagini nel browser e retinature |
+| `assets/images.js` | Preparazione delle immagini nel browser e stili delle foto |
 | `assets/history.js` | Annulla e ripeti dell'editor |
 | `api/lib.php` | Funzioni condivise: database, migrazioni automatiche, testo, statistiche, immagini |
 | `api/*.php` | Endpoint JSON: uscite, etichette, ricerca, parole chiave, revisioni, bozza, articoli in attesa e modelli, impostazioni, immagini e miniature, backup, pubblicazione e anteprima del sito |

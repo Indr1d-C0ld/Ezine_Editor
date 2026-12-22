@@ -4,15 +4,18 @@
  * già qui tutti i metadati (EXIF, posizione GPS, modello del telefono). Il
  * server la ricodifica comunque una seconda volta, per non dipendere dal client.
  *
- * Gli stili "retinati" lavorano sui pixel, non con filtri CSS: l'effetto resta
- * identico nell'export, in stampa e soprattutto in fotocopia, dove i filtri CSS
- * non esistono e i grigi si impastano.
+ * Gli stili lavorano sui pixel, non con filtri CSS: l'effetto resta identico
+ * nell'export, in stampa e soprattutto in fotocopia, dove i filtri CSS non
+ * esistono e i grigi si impastano. Tutti danno puro nero e bianco, tranne
+ * "Bianco e nero contrastato", che è una fotografia in toni di grigio.
  */
 (function (global) {
   'use strict';
 
   const STYLES = {
     normal:   'Normale (fotografia)',
+    contrast: 'Bianco e nero contrastato',
+    xerox:    'Fotocopia (toner sporco)',
     halftone: 'Mezzatinta (retino a punti)',
     dither:   'Bitmap (diffusione dell\'errore)',
     woodcut:  'Xilografia (tratteggio inciso)'
@@ -56,18 +59,110 @@
     return lum;
   }
 
-  function fromBits(w, h, isBlack) {
+  // Livelli automatici: porta quasi a nero il 2% più scuro e quasi a bianco il 2%
+  // più chiaro, così anche una foto spenta o buia ha neri e bianchi veri. Il
+  // guadagno ha un limite: una zona uniforme non deve diventare solo rumore.
+  // Restituisce anche il tono mediano, che fa da spartiacque fra scuro e chiaro.
+  function levels(lum) {
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < lum.length; i++) hist[Math.max(0, Math.min(255, Math.round(lum[i])))]++;
+    const at = q => { let n = 0, v = 0; while (v < 255 && (n += hist[v]) < lum.length * q) v++; return v; };
+    const lo = at(0.02), hi = at(0.98), mid = (lo + hi) / 2;
+    const gain = Math.min(3, 255 / Math.max(1, hi - lo));
+    const target = 128 + (mid - 128) * Math.max(0, 1 - (hi - lo) / 85);   // quasi uniforme: resta del suo tono
+    const level = v => Math.max(0, Math.min(255, (v - mid) * gain + target));
+    const median = level(at(0.5));
+    for (let i = 0; i < lum.length; i++) lum[i] = level(lum[i]);
+    return median;
+  }
+
+  // Sfocatura a media mobile, due passate per direzione: abbastanza morbida, e
+  // il tempo non dipende dal raggio.
+  function blur(src, w, h, radius) {
+    let a = Float32Array.from(src), b = new Float32Array(src.length);
+    const pass = (n, lines, step, jump) => {
+      const r = Math.min(radius, n - 1);
+      for (let l = 0; l < lines; l++) {
+        const o = l * jump;
+        let sum = 0, count = 0;
+        for (let i = 0; i <= r; i++) { sum += a[o + i * step]; count++; }
+        for (let i = 0; i < n; i++) {
+          b[o + i * step] = sum / count;
+          if (i + r + 1 < n) { sum += a[o + (i + r + 1) * step]; count++; }
+          if (i - r >= 0) { sum -= a[o + (i - r) * step]; count--; }
+        }
+      }
+      [a, b] = [b, a];
+    };
+    for (let k = 0; k < 2; k++) { pass(w, h, 1, w); pass(h, w, w, 1); }
+    return a;
+  }
+
+  // Casuale ma ripetibile: la stessa foto dà sempre la stessa "fotocopia".
+  function random(seed) {
+    return () => {
+      seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function fromTones(w, h, tone) {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     const g = c.getContext('2d');
     const img = g.createImageData(w, h);
     for (let p = 0, i = 0; p < w * h; p++, i += 4) {
-      const v = isBlack(p) ? 0 : 255;
+      const v = tone(p);
       img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
       img.data[i + 3] = 255;
     }
     g.putImageData(img, 0, 0);
     return c;
+  }
+  const fromBits = (w, h, isBlack) => fromTones(w, h, p => (isBlack(p) ? 0 : 255));
+
+  // Bianco e nero contrastato: i grigi ci sono ancora, ma una curva a S li
+  // spinge verso il nero e verso la carta.
+  function contrasted(src) {
+    const lum = luminance(src);
+    const pivot = Math.max(90, Math.min(165, levels(lum))) * 0.5 + 64;   // a metà fra il tono mediano e il grigio medio
+    const s = v => 1 / (1 + Math.exp((pivot - v) / 30));
+    const lo = s(0), hi = s(255);
+    return fromTones(src.width, src.height, p => Math.round((s(lum[p]) - lo) / (hi - lo) * 255));
+  }
+
+  // Fotocopia: come una vecchia copiatrice, esalta i bordi, brucia i chiari e
+  // chiude gli scuri; i toni di mezzo si sgranano. Il toner manca qua e là nei
+  // neri e sporca la carta con puntini e qualche riga verticale del tamburo.
+  function xerox(src) {
+    const w = src.width, h = src.height, rnd = random(1938);   // l'anno della prima xerografia
+    const lum = luminance(src);
+    const pivot = Math.max(90, Math.min(165, levels(lum))) * 0.5 + 58;
+    const soft = blur(lum, w, h, Math.max(2, Math.round(Math.max(w, h) / 60)));
+    const noise = new Float32Array(w * h);
+    for (let p = 0; p < noise.length; p++) noise[p] = rnd() - 0.5;
+    const grain = blur(noise, w, h, 1);                        // granelli di un paio di pixel
+    const patches = blur(noise, w, h, 14);                     // zone dove il toner attacca meno
+    const black = new Uint8Array(w * h);
+    for (let p = 0; p < black.length; p++) {
+      const v = lum[p] + (lum[p] - soft[p]) * 0.9;
+      black[p] = v < pivot + grain[p] * 260 ? 1 : 0;
+      if (black[p] && rnd() < 0.006 + Math.max(0, patches[p]) * 1.2) black[p] = 0;
+    }
+    const speck = (x, y, r) => {
+      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+        const X = Math.round(x + i), Y = Math.round(y + j);
+        if (i * i + j * j <= r * r && X >= 0 && Y >= 0 && X < w && Y < h) black[Y * w + X] = 1;
+      }
+    };
+    for (let n = Math.round(w * h / 2600); n > 0; n--) speck(rnd() * w, rnd() * h, rnd() < 0.12 ? 1 : 0);
+    for (let n = Math.round(w / 300); n > 0; n--) {
+      const x = rnd() * w;
+      for (let y = 0; y < h; y++) if (rnd() < 0.16) speck(x + rnd() * 1.6, y, 0);
+    }
+    return fromBits(w, h, p => black[p]);
   }
 
   // Floyd–Steinberg: ogni pixel diventa bianco o nero e l'errore viene distribuito
@@ -149,9 +244,11 @@
     }
   }
 
-  /** Applica uno stile retinato a un'immagine già caricata sul server. */
+  /** Applica uno stile a un'immagine già caricata sul server. */
   async function stylize(src, style) {
-    const fn = { halftone, dither, woodcut }[style];
+    // resta una fotografia: stessa definizione dell'originale, e in JPEG
+    if (style === 'contrast') return toBlob(contrasted(toCanvas(await loadImage(src), 1800)), 'image/jpeg', 0.9);
+    const fn = { xerox, halftone, dither, woodcut }[style];
     if (!fn) throw new Error('Stile sconosciuto');
     // ~900px: abbastanza per la stampa A4, e il retino resta visibile come tale.
     const base = toCanvas(await loadImage(src), 900);
