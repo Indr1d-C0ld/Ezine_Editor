@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Archivio</title>
-  <link rel="stylesheet" href="assets/ui.css?v=5">
-  <link rel="stylesheet" href="assets/archivio.css?v=5">
+  <link rel="stylesheet" href="assets/ui.css?v=6">
+  <link rel="stylesheet" href="assets/archivio.css?v=6">
 </head>
 <body class="ui archivio">
 
@@ -81,8 +81,8 @@
   </div>
 </main>
 
-<script src="assets/ui.js?v=5"></script>
-<script src="assets/render.js?v=5"></script>
-<script src="assets/archivio.js?v=5"></script>
+<script src="assets/ui.js?v=6"></script>
+<script src="assets/render.js?v=6"></script>
+<script src="assets/archivio.js?v=6"></script>
 </body>
 </html>
